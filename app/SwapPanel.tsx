@@ -50,25 +50,28 @@ export default function SwapPanel({ mint, symbol, pool }: { mint: string; symbol
 
   return (
     <div className="swap">
+      <label htmlFor={`usd-${mint}`} className="muted" style={{ fontSize: 12, display: "block", marginBottom: 6 }}>Spend (USDC, max $25)</label>
       <div className="swap-row">
-        <label htmlFor={`usd-${mint}`}>Buy $</label>
-        <input id={`usd-${mint}`} className="input num" type="number" min={1} max={25} value={usd}
-          onChange={e => { setUsd(Number(e.target.value)); setPreview(null); }} />
-        <span className="muted">of {symbol} with USDC (max $25)</span>
-        <button className="btn" disabled={busy} onClick={doPreview}>{busy && !preview ? "Quoting…" : "Preview swap"}</button>
+        <div className="input-wrap">
+          <span className="muted">$</span>
+          <input id={`usd-${mint}`} className="num" type="number" min={1} max={25} value={usd}
+            onChange={e => { setUsd(Number(e.target.value)); setPreview(null); }} />
+        </div>
+        <button className="btn" disabled={busy} onClick={doPreview}>{busy && !preview ? "Quoting…" : "Preview"}</button>
       </div>
       {preview && (
-        <div style={{ marginTop: 10, lineHeight: 1.7 }}>
-          You receive ≈ <b className="num">{preview.outAmountUi.toLocaleString(undefined, { maximumFractionDigits: 4 })} {symbol}</b> <span className="muted">(min {preview.minOutUi.toLocaleString(undefined, { maximumFractionDigits: 4 })} at {preview.slippageBps / 100}% slippage)</span><br />
-          Price impact <b className={`num ${preview.priceImpactPct > 1 ? "bad" : "good"}`}>{preview.priceImpactPct.toFixed(2)}%</b> <span className="muted">· Route {preview.route.join(" → ") || "n/a"}</span><br />
-          {preview.refPriceUsd ? <span className="muted">Your price <span className="num">${preview.effectivePriceUsd.toPrecision(4)}</span> vs live CoinGecko pool price <span className="num">${preview.refPriceUsd.toPrecision(4)}</span><br /></span> : null}
+        <div className="swap-out">
+          <div className="big">≈ <b className="num">{preview.outAmountUi.toLocaleString(undefined, { maximumFractionDigits: 4 })}</b> {symbol}</div>
+          <div className="muted">Min {preview.minOutUi.toLocaleString(undefined, { maximumFractionDigits: 4 })} at {preview.slippageBps / 100}% slippage</div>
+          <div className="muted">Price impact <b className={`num ${preview.priceImpactPct > 1 ? "bad" : "good"}`}>{preview.priceImpactPct.toFixed(2)}%</b> · {preview.route.join(" → ") || "n/a"}</div>
+          {preview.refPriceUsd ? <div className="muted">Your price <span className="num">${preview.effectivePriceUsd.toPrecision(4)}</span> vs live CoinGecko <span className="num">${preview.refPriceUsd.toPrecision(4)}</span></div> : null}
           {preview.warnings.map(w => <div key={w} className="warn">⚠ {w}</div>)}
           {publicKey
-            ? <button className="btn primary" style={{ marginTop: 8 }} disabled={busy} onClick={doSwap}>Confirm in wallet</button>
-            : <div className="muted" style={{ marginTop: 6 }}><i>Connect a wallet (top right) to execute.</i></div>}
+            ? <button className="btn primary" style={{ marginTop: 6, width: "100%" }} disabled={busy} onClick={doSwap}>Confirm in wallet</button>
+            : <div className="muted" style={{ marginTop: 4 }}>Connect a wallet (top right) to buy.</div>}
         </div>
       )}
-      {status && <div role="status" style={{ marginTop: 8, wordBreak: "break-all" }}>{status}</div>}
+      {status && <div role="status" style={{ marginTop: 10, fontSize: 13, wordBreak: "break-all" }}>{status}</div>}
     </div>
   );
 }

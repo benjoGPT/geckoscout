@@ -13,16 +13,19 @@ function Stat({ label, value, cls }: { label: string; value: string; cls?: strin
 export default function Performance() {
   const [d, setD] = useState<{ summary: PerfSummary; picks: Pick[] } | null>(null);
   useEffect(() => { fetch("/api/performance").then(r => r.json()).then(setD); }, []);
-  if (!d) return <main className="wrap"><p className="muted" style={{ marginTop: 24 }}>Loading track record…</p></main>;
+  if (!d) return <main className="wrap"><div className="page-head"><p className="muted">Loading track record…</p></div></main>;
   const { summary: s, picks } = d, o = s.overall;
   return (
     <main className="wrap">
-      <h1>Track record</h1>
-      <p className="muted small" style={{ maxWidth: 760 }}>
-        Every pick is logged at scout time (including “avoid” verdicts) and re-priced from CoinGecko hourly candles. Only picks ≥ {s.minAgeHours}h old count toward the stats
-        ({s.matured} of {s.total}). Pools that disappear count as −100%. Returns are paper returns at the pool price: they ignore slippage and exit liquidity, so real results would be worse.
-      </p>
-      {s.matured < 20 && <div className="notice warn">⚠ Small sample ({s.matured} matured picks). Treat these numbers as anecdotes, not evidence.</div>}
+      <div className="page-head">
+        <div className="eyebrow">Public track record</div>
+        <h1>Every pick, win or lose.</h1>
+        <p className="lead">
+          Picks are logged at scout time, including “avoid” verdicts, and re-priced from CoinGecko hourly candles. Only picks at least {s.minAgeHours}h old count
+          ({s.matured} of {s.total}). Vanished pools count as −100%. These are paper returns at the pool price, so real results after slippage would be worse.
+        </p>
+      </div>
+      {s.matured < 20 && <div className="notice warn" style={{ marginBottom: 16 }}>Small sample: {s.matured} matured picks. Treat these numbers as anecdotes, not evidence.</div>}
       <div className="stats">
         <Stat label="Median return" value={pct(o.medianReturnPct)} cls={tone(o.medianReturnPct)} />
         <Stat label="Median vs SOL" value={pct(o.medianExcessVsSolPct)} cls={tone(o.medianExcessVsSolPct)} />
@@ -32,47 +35,47 @@ export default function Performance() {
         <Stat label="Avg drawdown" value={pct(o.avgDrawdownPct)} cls="bad" />
       </div>
 
-      <h2>By Claude verdict <span className="muted small" style={{ fontWeight: 400 }}>· does the report add signal?</span></h2>
+      <div className="section-head"><h2>By Claude&apos;s verdict</h2><span className="meta">Does the report add signal?</span></div>
       <div className="table-wrap">
         <table className="data">
-          <thead><tr><th>Verdict</th><th className="num">Picks</th><th className="num">Win rate</th><th className="num">Median</th><th className="num">vs SOL</th><th className="num">Dead</th></tr></thead>
+          <thead><tr><th>Verdict</th><th className="r">Picks</th><th className="r">Win rate</th><th className="r">Median</th><th className="r">vs SOL</th><th className="r hide-sm">Dead</th></tr></thead>
           <tbody>{Object.entries(s.byVerdict).map(([v, g]: [string, GroupStats]) => (
-            <tr key={v}><td><VerdictBadge verdict={v} /></td><td className="num">{g.n}</td><td className="num">{ratio(g.winRate)}</td>
-              <td className={`num ${tone(g.medianReturnPct)}`}>{pct(g.medianReturnPct)}</td><td className={`num ${tone(g.medianExcessVsSolPct)}`}>{pct(g.medianExcessVsSolPct)}</td>
-              <td className="num">{ratio(g.deadRate)}</td></tr>))}</tbody>
+            <tr key={v}><td><VerdictBadge verdict={v} /></td><td className="r num">{g.n}</td><td className="r num">{ratio(g.winRate)}</td>
+              <td className={`r num ${tone(g.medianReturnPct)}`}>{pct(g.medianReturnPct)}</td><td className={`r num ${tone(g.medianExcessVsSolPct)}`}>{pct(g.medianExcessVsSolPct)}</td>
+              <td className="r num hide-sm">{ratio(g.deadRate)}</td></tr>))}</tbody>
         </table>
       </div>
 
-      <h2>Median return by time since pick</h2>
-      <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(100px, 1fr))" }}>
-        {(["h1", "h6", "h24", "h72", "d7"] as const).map(k => <Stat key={k} label={k === "d7" ? "+7d" : `+${k.slice(1)}h`} value={pct(s.checkpointMedians[k])} cls={tone(s.checkpointMedians[k])} />)}
+      <div className="section-head"><h2>Median return over time</h2><span className="meta">Since the pick was made</span></div>
+      <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))" }}>
+        {(["h1", "h6", "h24", "h72", "d7"] as const).map(k => <Stat key={k} label={k === "d7" ? "+7 days" : `+${k.slice(1)}h`} value={pct(s.checkpointMedians[k])} cls={tone(s.checkpointMedians[k])} />)}
       </div>
 
-      <h2>All picks</h2>
+      <div className="section-head"><h2>All picks</h2><span className="meta">{picks.length} logged</span></div>
       <div className="table-wrap">
         <table className="data">
-          <thead><tr><th>Token</th><th className="num">Age</th><th className="hide-sm">Verdict</th><th className="num">Return</th><th className="num hide-sm">Peak</th><th className="num hide-sm">Drawdown</th><th className="num">vs SOL</th><th className="hide-sm">Status</th></tr></thead>
+          <thead><tr><th>Token</th><th className="r">Age</th><th className="hide-sm">Verdict</th><th className="r">Return</th><th className="r hide-sm">Peak</th><th className="r hide-sm">Drawdown</th><th className="r">vs SOL</th></tr></thead>
           <tbody>{picks.map(p => {
             const r = p.perf?.status === "missing" ? -100 : p.perf?.returnPct, sol = p.perf?.solReturnPct;
             const ex = r != null && sol != null ? r - sol : null;
             const st = p.perf?.status ?? "untracked";
             return (
               <tr key={p.id}>
-                <td><a href={`/token/${encodeURIComponent(p.tokenAddress)}`} style={{ color: "var(--text)", fontWeight: 600 }}>{p.symbol}</a>
-                  {st !== "active" && <span className="bad tiny sm-only" style={{ marginLeft: 6 }}>{st}</span>}
+                <td><a href={`/token/${encodeURIComponent(p.tokenAddress)}`} style={{ fontWeight: 600 }}>{p.symbol}</a>
+                  {st !== "active" && <span className="bad" style={{ marginLeft: 8, fontSize: 12 }}>{st}</span>}
                   <div className="sub hide-sm">{p.headline}</div></td>
-                <td className="num muted">{ageLabel(p.pickedAt)}</td>
+                <td className="r num muted">{ageLabel(p.pickedAt)}</td>
                 <td className="hide-sm"><VerdictBadge verdict={p.verdict} /></td>
-                <td className={`num ${tone(r)}`} style={{ fontWeight: 600 }}>{pct(r)}</td>
-                <td className="num good hide-sm">{pct(p.perf?.peakReturnPct)}</td>
-                <td className="num bad hide-sm">{pct(p.perf?.maxDrawdownPct)}</td>
-                <td className={`num ${tone(ex)}`}>{pct(ex)}</td>
-                <td className={`hide-sm ${st === "active" ? "muted" : "bad"}`}>{st}</td>
+                <td className={`r num ${tone(r)}`}>{pct(r)}</td>
+                <td className="r num good hide-sm">{pct(p.perf?.peakReturnPct)}</td>
+                <td className="r num bad hide-sm">{pct(p.perf?.maxDrawdownPct)}</td>
+                <td className={`r num ${tone(ex)}`}>{pct(ex)}</td>
               </tr>);
           })}</tbody>
         </table>
       </div>
       {picks.length === 0 && <p className="muted">No picks yet. Run <code>npm run scout</code>, then <code>npm run track</code>.</p>}
+      <p className="footer">Paper returns at the CoinGecko pool price. Not financial advice.</p>
     </main>
   );
 }
