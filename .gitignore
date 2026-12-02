@@ -4,3 +4,6 @@ node_modules
 data/*.json
 *.tsbuildinfo
 next-env.d.ts
+
+# Throwaway local test scripts
+scripts/_*
