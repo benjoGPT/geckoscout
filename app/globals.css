@@ -48,22 +48,25 @@ code, .mono, .num { font-family: var(--font-geist-mono), ui-monospace, monospace
 @media (min-width: 760px) { .wrap { padding: 0 32px; } }
 main.wrap { padding-bottom: 64px; }
 
-/* ---------- Top: credit strip + header ---------- */
-.credit { font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
-.credit .wrap { display: flex; justify-content: flex-end; padding-top: 6px; padding-bottom: 6px; }
-.credit a { color: var(--text-2); letter-spacing: -0.04em; }
-.credit a:hover { color: var(--text); }
-
+/* ---------- Header ---------- */
 .site-header { position: sticky; top: 0; z-index: 20; background: rgba(7, 9, 14, 0.96); backdrop-filter: saturate(140%) blur(14px); border-bottom: 1px solid var(--line); }
-.site-header .bar { display: flex; align-items: center; gap: 24px; height: 64px; }
-.brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; letter-spacing: -0.02em; }
+.site-header .bar { display: flex; align-items: center; gap: 24px; height: 72px; }
+.brand { display: flex; flex-direction: column; gap: 3px; }
+.brand > a { display: block; line-height: 0; }
+.wordmark { height: 38px; width: auto; }
+.credit { font-size: 12px; line-height: 1.2; color: var(--muted); padding-left: 2px; white-space: nowrap; }
+.credit a { color: var(--text-2); }
+.credit a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .nav { display: flex; gap: 2px; margin-left: auto; }
-.nav a { color: var(--muted); font-size: 14px; padding: 8px 12px; border-radius: 8px; }
+.nav a { color: var(--muted); font-size: 14px; padding: 8px 12px; border-radius: 8px; white-space: nowrap; }
 .nav a:hover { color: var(--text); }
 .nav a[aria-current="page"] { color: var(--text); background: var(--panel-hi); }
 @media (max-width: 600px) {
-  .site-header .bar { gap: 10px; height: 58px; }
-  .brand span { display: none; }
+  .site-header .bar { gap: 10px; height: 64px; }
+  .wordmark { height: 26px; }
+  .wallet-adapter-button.wallet-adapter-button-trigger { white-space: nowrap; padding: 0 12px; }
+  .credit { font-size: 11px; }
+  .nav a[href="/"] { display: none; }
   .nav a { padding: 8px 8px; }
 }
 
@@ -318,3 +321,5 @@ table.data tbody tr:hover { background: var(--panel-hi); }
 .check .ico.bad { color: var(--bad); background: var(--bad-soft); }
 .check .ico.muted { color: var(--muted); background: rgba(255,255,255,.05); }
 .check > .num { color: var(--text); text-align: right; }
+
+@media (max-width: 420px) { .nav { display: none; } .site-header .bar { justify-content: space-between; } }

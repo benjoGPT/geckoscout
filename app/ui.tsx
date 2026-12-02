@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import logo from "./logo.png";
+import wordmark from "./wordmark.png";
 
 // Wallet button touches window; load client-only to avoid hydration mismatch.
 const WalletMultiButton = dynamic(() => import("@solana/wallet-adapter-react-ui").then(m => m.WalletMultiButton), { ssr: false });
@@ -18,7 +19,10 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <div className="wrap bar">
-        <a href="/" className="brand" aria-label="GeckoScout home"><Logo size={34} priority /><span>GeckoScout</span></a>
+        <div className="brand">
+          <a href="/" aria-label="GeckoScout home"><Image src={wordmark} alt="GeckoScout" className="wordmark" priority /></a>
+          <span className="credit">Built by <a href="https://benjobuilds.com" target="_blank" rel="noopener">@benjobuilds</a></span>
+        </div>
         <nav className="nav" aria-label="Main">
           <a href="/" aria-current={cur("/")}>Scouts</a>
           <a href="/performance" aria-current={cur("/performance")}>Track record</a>

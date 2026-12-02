@@ -16,7 +16,6 @@ export default function Root({ children }: { children: React.ReactNode }) {
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body>
         <Providers>
-          <div className="credit"><div className="wrap">Built by&nbsp;<a href="https://benjobuilds.com" target="_blank" rel="noopener">@benjobuilds</a></div></div>
           <SiteHeader />
           {children}
         </Providers>
