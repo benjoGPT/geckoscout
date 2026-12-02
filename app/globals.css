@@ -663,3 +663,26 @@ table.data a:hover { text-decoration: underline; text-underline-offset: 3px; }
   .picks-table th, .picks-table td { padding-left: 4px; padding-right: 4px; }
   .picks-table .pick-st { display: block; margin: 2px 0 0 28px; }
 }
+
+/* ---------- Home on phones: get to the scouts within the first screen ---------- */
+@media (max-width: 600px) {
+  .hero { padding: 18px 0 20px; gap: 6px; }
+  .hero-art { width: 76px; margin-left: -4px; }
+  .hero .eyebrow { margin-bottom: 10px; }
+  .hero h1 { font-size: 31px; line-height: 1.08; }
+  .hero .sub { font-size: 15px; margin-top: 10px; line-height: 1.5; }
+  .hero-actions { margin-top: 14px; gap: 4px 18px; }
+  .hero-actions .btn.primary { display: none; }       /* the scouts are just below; the links are enough */
+  .status { margin-top: 8px; font-size: 12px; }
+  /* How it works: a sideways-swipe strip instead of four stacked rows. */
+  .steps { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 14px 16px 2px; margin: 0 -16px; border-top: 0; }
+  .steps::-webkit-scrollbar { display: none; }
+  .steps li { flex: 0 0 72%; display: block; scroll-snap-align: start; scroll-margin-left: 16px; padding: 12px 14px; border: 1px solid var(--line); border-top: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .steps .n { display: inline; padding: 0; margin-right: 6px; }
+  .steps b { display: inline; }
+  .steps p { margin-top: 4px; }
+  #scouts.section-head { margin-top: 28px; }
+  /* Filter chips scroll sideways: fade the right edge so it's clear there's more. */
+  .toolbar .chips { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 24px; }
+  .wallet-adapter-button.wallet-adapter-button-trigger { height: 34px; padding: 0 12px; font-size: 13px; }
+}
