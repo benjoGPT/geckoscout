@@ -488,6 +488,7 @@ table.data a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .card-name { min-width: 0; }
 .card-name .sym { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-name .pair { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-sub { margin: 12px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card-mid { flex: 1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; min-height: 0; }
 .card-ch { display: flex; flex-direction: column; line-height: 1.2; }
 .card-ch b { font-size: 18px; font-weight: 500; }
@@ -519,7 +520,6 @@ table.data a:hover { text-decoration: underline; text-underline-offset: 3px; }
   background: var(--panel); border-top: 1px solid var(--line);
   transform: translateY(101%); transition: transform .38s cubic-bezier(.2, .7, .2, 1);
 }
-.card-hl { font-size: 13px; color: var(--text-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 0; font-size: 12px; }
 .card-kv div { display: flex; justify-content: space-between; gap: 6px; min-width: 0; }
 .card-kv dt { color: var(--muted); white-space: nowrap; }
@@ -537,7 +537,7 @@ table.data a:hover { text-decoration: underline; text-underline-offset: 3px; }
   .card:hover .card-more > :nth-child(2) { transition-delay: .05s; }
   .card:hover .card-more > :nth-child(3) { transition-delay: .09s; }
   .card:hover .card-more > :nth-child(4) { transition-delay: .13s; }
-  .card:hover .card-face .card-mid, .card:hover .card-face .card-foot { opacity: 0; transition: opacity .15s; }
+  .card:hover .card-face .card-sub, .card:hover .card-face .card-mid, .card:hover .card-face .card-foot { opacity: 0; transition: opacity .15s; }
 }
 /* Touch screens: no hover, so the card is a compact tile that opens the full report on tap. */
 @media (max-width: 600px) {
@@ -556,6 +556,7 @@ table.data a:hover { text-decoration: underline; text-underline-offset: 3px; }
   .card-foot { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; }
   .card-foot .badge { font-size: 12px; }
   .card-more { display: none; }
+  .card-sub { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .card, .card-face, .card-more, .card-more > *, .ring-fill { transition: none; } }
 

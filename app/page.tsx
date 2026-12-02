@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Scout } from "@/lib/types";
-import AgentHeader, { ago } from "./AgentHeader";
+import AgentHeader from "./AgentHeader";
 import ScoutCard from "./ScoutCard";
 import { useTokenIcons } from "./ui";
 import { rankScouts, rankScore, RANK_EXPLAINER, SCORE_NAME } from "@/lib/scoring";
@@ -67,14 +67,13 @@ export default function Home() {
     return [...list].sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * dir; });
   }, [scouts, q, verdict, showScreened, onlyStarred, stars, sort]);
 
-  const at = scouts?.[0]?.scoutedAt;
   const anyGate = scouts?.some(s => s.gate) ?? false;
   return (
     <main className="wrap">
       <AgentHeader />
       <div className="section-head" id="scouts">
         <h2>Latest scouts</h2>
-        <span className="meta">{at ? `Updated ${ago(at)} · ` : ""}<span title={RANK_EXPLAINER}>ranked by {SCORE_NAME}</span></span>
+        <span className="meta"><span title={RANK_EXPLAINER}>Ranked by {SCORE_NAME}</span></span>
       </div>
 
       {!!scouts?.length && (

@@ -1,6 +1,6 @@
 "use client";
-// One scout as a card. The front shows the essentials; on hover (or keyboard focus) a sheet slides up with the
-// report headline and the checks behind the score. The whole card links to the full token page.
+// One scout as a card. The front shows the essentials and Claude's headline; on hover (or keyboard focus) a sheet
+// slides up with the checks behind the score. The whole card links to the full token page.
 import type { Scout } from "@/lib/types";
 import { rankScore, scoreBand, SCORE_NAME } from "@/lib/scoring";
 import { gateReason } from "@/lib/gate";
@@ -54,6 +54,7 @@ export default function ScoutCard({ s, icon, starred, onStar, screened }: {
             <div className="pair">{quote ? `${quote} · ` : ""}{p.dex}</div>
           </div>
         </div>
+        {s.report?.headline && <p className="card-sub">{s.report.headline}</p>}
         <div className="card-mid">
           <Ring value={rankScore(s)} />
           <div className="card-ch">
@@ -69,7 +70,6 @@ export default function ScoutCard({ s, icon, starred, onStar, screened }: {
       </div>
 
       <div className="card-more" aria-hidden="true">
-        {s.report?.headline && <p className="card-hl">{s.report.headline}</p>}
         <dl className="card-kv">
           <div><dt>Opportunity</dt><dd className="num">{s.opportunity}</dd></div>
           <div><dt>Risk</dt><dd className={`num ${s.risk >= 50 ? "bad" : s.risk >= 35 ? "warn" : ""}`}>{s.risk}</dd></div>
