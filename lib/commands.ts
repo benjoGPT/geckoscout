@@ -3,7 +3,7 @@ import { esc } from "./telegram";
 import { store } from "./store";
 import { summarize } from "./stats";
 import { rankScouts, rankScore, RANK_EXPLAINER } from "./scoring";
-import { APP_URL, tokenUrl } from "./config";
+import { SITE_URL, tokenUrl } from "./config";
 
 const f = (x: number | null, d = 0) => (x == null ? "n/a" : `${x >= 0 ? "+" : ""}${x.toFixed(d)}%`);
 
@@ -14,7 +14,7 @@ export async function handleCommand(text: string): Promise<string | null> {
     if (!scouts.length) return "No scouts yet.";
     return `<b>Top scouts</b>\n<i>${esc(RANK_EXPLAINER)}</i>\n\n` + scouts.slice(0, 5).map((s, i) =>
       `${i + 1}. <a href="${tokenUrl(s.pool.tokenAddress)}"><b>${esc(s.pool.tokenSymbol)}</b></a> — score <b>${rankScore(s)}</b> (opp ${s.opportunity} / risk ${s.risk})${s.report ? ` · ${esc(s.report.verdict.replace("_", " "))}` : ""}`).join("\n") +
-      `\n\n<a href="${APP_URL}">Full reports →</a>`;
+      `\n\n<a href="${SITE_URL}">Full reports →</a>`;
   }
   if (cmd === "/track") {
     const s = summarize(await store().loadPicks()), o = s.overall;
@@ -53,7 +53,7 @@ export async function handleCommand(text: string): Promise<string | null> {
     "/token SYMBOL — one token's scout report",
     "/track — how past picks performed",
     "",
-    `<a href="${APP_URL}">Open the app →</a>`,
+    `<a href="${SITE_URL}">Open the app →</a>`,
     "<i>Automated analysis, not financial advice.</i>",
   ].join("\n");
   return null;

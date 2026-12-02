@@ -4,7 +4,7 @@
 
 > Built for the Long Tail Solana hackathon (CoinGecko API × Superteam). Tracks: **AI Agents**, Trading, Analytics.
 
-**Live app:** [geckoscout.vercel.app](https://geckoscout.vercel.app) · **Track record:** [geckoscout.vercel.app/performance](https://geckoscout.vercel.app/performance) · **Demo video:** `<link>`
+**Live app:** [geckoscout.xyz](https://geckoscout.xyz) · **Track record:** [geckoscout.xyz/performance](https://geckoscout.xyz/performance) · **Demo video:** `<link>`
 
 <!-- Screenshots: home page, a scout report, /performance -->
 `<screenshots>`

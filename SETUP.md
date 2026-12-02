@@ -73,12 +73,12 @@ From now on it runs by itself: scout every 3h, track hourly. (GitHub can delay s
    (`ANTHROPIC_API_KEY` isn't needed on Vercel; reports are written by the scheduled job.)
 3. **Deploy.**
 
-✅ **Check:** your `https://….vercel.app` shows the same scouts as localhost.
+✅ **Check:** your live site (https://geckoscout.xyz, or the `….vercel.app` URL before the domain is attached) shows the same scouts as localhost. If you deploy under a different domain, set `SITE_URL` in Vercel and GitHub so Telegram links point at it.
 
 ## 8. Point Telegram at the live app (≈2 min)
 
 ```bash
-node --env-file=.env node_modules/.bin/tsx scripts/webhook.ts https://YOUR-APP.vercel.app
+node --env-file=.env node_modules/.bin/tsx scripts/webhook.ts https://geckoscout.xyz
 ```
 
 ✅ **Check:** prints `"ok":true`; `/top` in Telegram now answers with your laptop closed.
