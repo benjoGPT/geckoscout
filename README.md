@@ -130,7 +130,7 @@ Without Supabase variables, data is stored in `data/*.json`. Without Telegram va
 ## Running costs
 
 - CoinGecko: about 30 calls per scout run (5 discovery + 25 enrichment) plus one OHLCV call per live pick each track run. Picks are re-priced for 14 days (`TRACK_DAYS`), then frozen. Track is the big cost, so `TRACK_EVERY_HOURS` is the main lever: at ~30 new picks a day, hourly tracking is ~310k calls/month (Analyst plan); every 6h is ~60k (fits Basic). Checkpoint returns stay exact either way, because each run backfills the hourly candles it missed.
-- Claude: reports for the top `REPORT_TOP_N` (default 8) tokens per scout run, about 64 a day by default. Each scout run logs its token usage and an estimated cost.
+- Claude: reports for the top `REPORT_TOP_N` (default 8) tokens per scout run, about 64 a day by default. Measured on the first production run: 8 reports on Claude Opus 5.5 at medium effort cost about $0.16 (≈2¢ each), so roughly $1.25/day or $37/month. Each scout run logs its token usage and estimated cost.
 - All cost knobs are GitHub repo variables, so changing them needs no code edit: `SCOUT_EVERY_HOURS`, `TRACK_EVERY_HOURS`, `CLAUDE_MODEL`, `REPORT_EFFORT`, `REPORT_TOP_N` (see the top of `.github/workflows/agent.yml`). If you change `SCOUT_EVERY_HOURS`, set `NEXT_PUBLIC_SCOUT_EVERY_HOURS` in Vercel too so the home page heartbeat matches.
 - Supabase, Vercel, GitHub Actions, Telegram and Jupiter's lite API: free tiers.
 
