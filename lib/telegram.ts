@@ -1,5 +1,6 @@
 import type { Pick, Scout } from "./types";
-import { tokenUrl } from "./config";
+import { SITE_URL, tokenUrl } from "./config";
+import { rankScore } from "./scoring";
 
 const TOKEN = () => process.env.TELEGRAM_BOT_TOKEN ?? "";
 export const CHAT_ID = () => process.env.TELEGRAM_CHAT_ID ?? "";
@@ -56,12 +57,13 @@ export function formatDeadAlert(p: Pick): string {
 }
 
 /** Send via Bot API. With no credentials configured, prints to console (dry run) so everything works offline. */
-export async function send(html: string, chatId = CHAT_ID()): Promise<boolean> {
+/** `silent` delivers without a notification sound (used for routine run summaries). */
+export async function send(html: string, chatId = CHAT_ID(), opts: { silent?: boolean } = {}): Promise<boolean> {
   if (!TOKEN() || !chatId) { console.log("[telegram dry-run]\n" + html.replace(/<[^>]+>/g, "") + "\n"); return false; }
   for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(API("sendMessage"), {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text: html, parse_mode: "HTML", link_preview_options: { is_disabled: true } }),
+      body: JSON.stringify({ chat_id: chatId, text: html, parse_mode: "HTML", link_preview_options: { is_disabled: true }, disable_notification: !!opts.silent }),
     });
     if (res.ok) return true;
     if (res.status === 429) {                       // respect Telegram's retry_after
@@ -75,3 +77,38 @@ export async function send(html: string, chatId = CHAT_ID()): Promise<boolean> {
   return false;
 }
 export const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+// ---------- Run heartbeat ----------
+type Env = Record<string, string | undefined>;
+/** Link to this GitHub Actions run (empty when run locally). */
+export const runLink = (env: Env = process.env) =>
+  env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL ?? "https://github.com"}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : "";
+/** "scheduled" / "manual" / "local", so the summary shows whether GitHub's own timer fired. */
+export const runKind = (env: Env = process.env) =>
+  env.GITHUB_EVENT_NAME === "schedule" ? "scheduled" : env.GITHUB_EVENT_NAME === "workflow_dispatch" ? "manual" : env.GITHUB_EVENT_NAME ? env.GITHUB_EVENT_NAME : "local";
+const hhmm = (d: Date) => d.toISOString().slice(11, 16) + " UTC";
+
+export interface RunStats { candidates: number; reports: number; added: number; alerted: number; picksTotal: number; top: Scout | null }
+
+/** Sent (silently) after every scout run, so a quiet chat means "nothing worth alerting", not "didn't run". */
+export function formatRunSummary(r: RunStats, at = new Date(), env: Env = process.env): string {
+  const link = runLink(env);
+  return [
+    `🦎 <b>Scout run done</b> · ${runKind(env)} · ${hhmm(at)}`,
+    `${r.candidates} candidates → ${r.reports} reports → ${r.added} new pick${r.added === 1 ? "" : "s"} · ${r.alerted} alert${r.alerted === 1 ? "" : "s"}`,
+    r.added === 0 ? "<i>No new picks: the top tokens were already picked in the last 7 days.</i>" : "",
+    r.top ? `Top now: <a href="${tokenUrl(r.top.pool.tokenAddress)}"><b>${esc(r.top.pool.tokenSymbol)}</b></a> · score ${rankScore(r.top)} (opp ${r.top.opportunity} / risk ${r.top.risk})` : "",
+    `${r.picksTotal} picks tracked · ${link ? `<a href="${link}">Run log</a> · ` : ""}<a href="${SITE_URL}">Open app</a>`,
+  ].filter(Boolean).join("\n");
+}
+
+/** Sent (with sound) when a scheduled job crashes or can't reach its data. */
+export function formatRunFailure(job: "scout" | "track", err: unknown, at = new Date(), env: Env = process.env): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  const link = runLink(env);
+  return [
+    `⚠️ <b>GeckoScout ${job} run failed</b> · ${runKind(env)} · ${hhmm(at)}`,
+    `<code>${esc(msg.slice(0, 300))}</code>`,
+    link ? `<a href="${link}">Open the run log →</a>` : "",
+  ].filter(Boolean).join("\n");
+}

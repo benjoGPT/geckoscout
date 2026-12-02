@@ -3,7 +3,7 @@ import { score, rankScouts, isHardReject } from "../lib/scoring";
 import { generateReport, usageSummary } from "../lib/report";
 import { recordPicks } from "../lib/picks";
 import { store } from "../lib/store";
-import { send, shouldAlert, formatPickAlert, MAX_ALERTS_PER_RUN, sleep } from "../lib/telegram";
+import { send, shouldAlert, formatPickAlert, formatRunSummary, formatRunFailure, MAX_ALERTS_PER_RUN, sleep } from "../lib/telegram";
 import type { Scout } from "../lib/types";
 
 // Run `fn` over items in small concurrent batches to stay inside rate limits.
@@ -23,6 +23,7 @@ async function main() {
     .filter(s => !isHardReject(s)));
 
   scouts.forEach(s => { s.entryPriceUsd = s.pool.priceUsd; });
+  let reportCount = 0;
   if (process.env.ANTHROPIC_API_KEY) {
     // Reports cost real money; only write them for the best picks. REPORT_TOP_N=0 skips Claude entirely.
     const REPORT_TOP_N = Math.max(0, Math.min(25, Number(process.env.REPORT_TOP_N || 8)));
@@ -30,6 +31,7 @@ async function main() {
     const reports = await batched(scouts.slice(0, REPORT_TOP_N), 3, generateReport);
     console.log(`Claude usage: ${usageSummary()}`);
     reports.forEach((r, i) => { scouts[i].report = r; });
+    reportCount = reports.filter(Boolean).length;
   } else console.warn("ANTHROPIC_API_KEY not set — skipping reports");
 
   const db = store();
@@ -49,10 +51,16 @@ async function main() {
   }
   if (alerted.length) await db.upsertPicks(alerted);
   console.log(`[${db.kind}] Logged ${added.length} new picks (${picks.length} total), sent ${alerted.length} alerts.`);
+  // Heartbeat: always say the run happened (silently), so a quiet chat never hides a dead schedule.
+  await send(formatRunSummary({ candidates: candidates.length, reports: reportCount, added: added.length, alerted: alerted.length, picksTotal: picks.length, top: scouts[0] ?? null }), undefined, { silent: true });
   console.table(scouts.slice(0, 10).map(s => ({
     token: s.pool.tokenSymbol, opp: s.opportunity, risk: s.risk,
     liq: `$${Math.round(s.pool.liquidityUsd / 1000)}k`, vol24: `$${Math.round(s.pool.volume.h24 / 1000)}k`,
     age: s.pool.ageHours ? `${(s.pool.ageHours / 24).toFixed(1)}d` : "?", flags: s.flags.length,
   })));
 }
-main().catch(e => { console.error(e); process.exit(1); });
+main().catch(async e => {
+  console.error(e);
+  await send(formatRunFailure("scout", e)).catch(() => {});
+  process.exit(1);
+});
