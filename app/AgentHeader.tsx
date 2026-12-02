@@ -34,9 +34,14 @@ export default function AgentHeader() {
           <h1>Long-tail Solana tokens, <em>scouted and scored</em> by AI.</h1>
           <p className="sub">GeckoScout finds small Solana tokens on CoinGecko, has Claude explain the risks in plain English, and keeps an honest public record of how every pick performs.</p>
           <div className="hero-actions">
-            <a className="btn primary" href="#scouts">See today&apos;s scouts</a>
-            <a className="btn" href="/performance">Track record</a>
-            {BOT && <a className="btn" href={`https://t.me/${BOT}`} target="_blank" rel="noopener noreferrer">Telegram alerts</a>}
+            <a className="btn primary" href="#scouts" style={{ height: 44, padding: "0 20px" }}>View today&apos;s scouts <span className="arrow" aria-hidden="true">→</span></a>
+            <a className="text-link" href="/performance">Track record <span className="arrow" aria-hidden="true">→</span></a>
+            {BOT && (
+              <a className="text-link" href={`https://t.me/${BOT}`} target="_blank" rel="noopener noreferrer">
+                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.1 1.4 11.6c-1-.3-1-1 .2-1.5L20.6 2.8c.9-.3 1.6.2 1.3 1.5z"/></svg>
+                Telegram alerts
+              </a>
+            )}
           </div>
           <div className="status" role="status">
             <span className={`dot ${st ? (healthy ? "live" : "late") : ""}`} />
