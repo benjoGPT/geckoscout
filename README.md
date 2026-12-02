@@ -4,7 +4,10 @@
 
 > Built for the Long Tail Solana hackathon (CoinGecko API × Superteam). Tracks: **AI Agents**, Trading, Analytics.
 
-**Live app:** `<your-vercel-url>` · **Demo video:** `<link>` · **Track record:** `<your-vercel-url>/performance`
+**Live app:** [geckoscout.vercel.app](https://geckoscout.vercel.app) · **Track record:** [geckoscout.vercel.app/performance](https://geckoscout.vercel.app/performance) · **Demo video:** `<link>`
+
+<!-- Screenshots: home page, a scout report, /performance -->
+`<screenshots>`
 
 ---
 
@@ -95,7 +98,7 @@ Using hourly candles for tracking means the tracker doesn't have to run at exact
 ## Run it locally
 
 ```bash
-git clone <repo> && cd geckoscout
+git clone https://github.com/benjoGPT/geckoscout && cd geckoscout
 cp .env.example .env      # add COINGECKO_API_KEY and ANTHROPIC_API_KEY at minimum
 npm install
 node --env-file=.env node_modules/.bin/tsx scripts/scout.ts   # discover → score → report → log picks
