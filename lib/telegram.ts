@@ -19,6 +19,7 @@ const pctS = (n: number | null | undefined, d = 0) => (n == null ? "–" : `${n 
 
 export function shouldAlert(s: Scout): boolean {
   if (s.report?.verdict === "avoid") return false;
+  if (s.gate && !s.gate.pass) return false;   // only tokens that clear the quality gate are alerted
   return s.opportunity >= MIN_OPP() && s.risk <= MAX_RISK();
 }
 

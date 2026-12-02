@@ -40,6 +40,28 @@ export interface ScoutReport {
   confidence: "low" | "medium" | "high"; model: string;
 }
 
+// ---------- Deeper per-token data (fetched for the top candidates only) ----------
+export interface Trade { at: number; side: "buy" | "sell"; usd: number; wallet: string; priceUsd: number | null; tx: string }
+export interface FlowStats {
+  trades: number; windowMin: number;            // how many recent trades, and how many minutes they span
+  buyUsd: number; sellUsd: number;              // over that window
+  buyUsd1h: number; sellUsd1h: number;
+  bigSells1h: number; bigSellUsd1h: number;     // sells >= max($2k, 1% of liquidity) in the last hour
+  topWalletsVolPct: number;                     // share of volume from the 5 most active wallets
+  roundTripWallets: number;                     // wallets that bought AND sold 2+ times (wash-trading tell)
+  wallets: number;
+}
+export interface PriceRange { high7d: number; low7d: number; fromHighPct: number; run7dPct: number }
+export interface DeepData {
+  flow: FlowStats | null;
+  holderGrowth7dPct: number | null;             // holder count change over ~7 days
+  insiderTop10Pct: number | null;               // top 10 wallets excluding labelled pools/programs
+  range: PriceRange | null;                     // where price sits in its 7-day range
+  totalLiquidityUsd: number | null;             // across all of the token's pools
+  pools: number | null;
+}
+export interface GateResult { pass: boolean; fails: string[]; checkedAt: string }
+
 export interface Scout {
   pool: PoolSnapshot;
   info: TokenInfo | null;
@@ -51,6 +73,8 @@ export interface Scout {
   scoutedAt: string;
   report?: ScoutReport | null;
   entryPriceUsd?: number;        // price at scout time, for performance tracking
+  deep?: DeepData | null;        // extra checks for the top candidates (absent on older scouts)
+  gate?: GateResult | null;      // quality gate; only passing tokens are shown and alerted by default
 }
 
 // ---------- Pick tracking ----------
@@ -82,6 +106,8 @@ export interface Pick {
   perf?: PickPerf;
   alertedAt?: string;                  // Telegram new-pick alert sent
   deadAlertedAt?: string;              // Telegram "looks dead" alert sent
+  brokenAlertedAt?: string;            // Telegram "call is broken" alert sent
+  gated?: boolean | null;              // passed the quality gate at pick time (undefined = picked before the gate existed)
 }
 
 export interface GroupStats { n: number; winRate: number | null; medianReturnPct: number | null; medianExcessVsSolPct: number | null; deadRate: number | null }
@@ -91,5 +117,6 @@ export interface PerfSummary {
   minAgeHours: number;
   overall: GroupStats & { meanReturnPct: number | null; bestPct: number | null; worstPct: number | null; avgPeakPct: number | null; avgDrawdownPct: number | null };
   byVerdict: Record<string, GroupStats>;
+  byGate: Record<string, GroupStats>;   // "passed" / "screened" / "before" (picked before the gate existed)
   checkpointMedians: { h1: number | null; h6: number | null; h24: number | null; h72: number | null; d7: number | null };
 }

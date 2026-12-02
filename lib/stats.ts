@@ -42,6 +42,11 @@ export function summarize(picks: Pick[], now = new Date(), minAgeHours = 24): Pe
     const g = matured.filter(p => (p.verdict ?? "unrated") === v);
     if (g.length) byVerdict[v] = group(g);
   }
+  const byGate: Record<string, GroupStats> = {};
+  for (const [k, f] of [["passed", (p: Pick) => p.gated === true], ["screened", (p: Pick) => p.gated === false], ["before", (p: Pick) => p.gated == null]] as const) {
+    const g = matured.filter(f);
+    if (g.length) byGate[k] = group(g);
+  }
   const cp = (k: "h1" | "h6" | "h24" | "h72" | "d7") =>
     median(picks.map(p => p.perf?.checkpoints[k]).filter((x): x is number => x != null));
 
@@ -52,7 +57,7 @@ export function summarize(picks: Pick[], now = new Date(), minAgeHours = 24): Pe
       bestPct: rets.length ? Math.max(...rets) : null, worstPct: rets.length ? Math.min(...rets) : null,
       avgPeakPct: mean(peaks), avgDrawdownPct: mean(dds),
     },
-    byVerdict,
+    byVerdict, byGate,
     checkpointMedians: { h1: cp("h1"), h6: cp("h6"), h24: cp("h24"), h72: cp("h72"), d7: cp("d7") },
   };
 }

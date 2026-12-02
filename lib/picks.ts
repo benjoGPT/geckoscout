@@ -20,6 +20,7 @@ export function recordPicks(scouts: Scout[], existing: Pick[], now = new Date())
       pickedAt, entryPriceUsd: s.pool.priceUsd, entryLiquidityUsd: s.pool.liquidityUsd, entryFdvUsd: s.pool.fdvUsd,
       opportunity: s.opportunity, risk: s.risk,
       verdict: s.report?.verdict ?? null, headline: s.report?.headline ?? null,
+      gated: s.gate ? s.gate.pass : null,
     });
   }
   return { picks: [...existing, ...added], added };

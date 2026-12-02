@@ -1,5 +1,7 @@
 import { discover, enrich } from "../lib/discovery";
 import { score, rankScouts, isHardReject } from "../lib/scoring";
+import { deepDive, applyDeep } from "../lib/deep";
+import { qualityGate } from "../lib/gate";
 import { generateReport, usageSummary } from "../lib/report";
 import { recordPicks } from "../lib/picks";
 import { store } from "../lib/store";
@@ -21,6 +23,16 @@ async function main() {
   const top = candidates.sort((a, b) => b.volume.h24 - a.volume.h24).slice(0, 25);
   const scouts: Scout[] = rankScouts((await batched(top, 5, async p => score(p, await enrich(p.tokenAddress))))
     .filter(s => !isHardReject(s)));
+
+  // Deeper checks (trades, holder growth, top holders, 7d range, all pools) for the top candidates only,
+  // to keep CoinGecko usage bounded. Each check fails soft. Then the quality gate, then re-rank.
+  const DEEP_TOP_N = Math.max(0, Math.min(15, Number(process.env.DEEP_TOP_N || 10)));
+  const deep = await batched(scouts.slice(0, DEEP_TOP_N), 2, async s => applyDeep(s, await deepDive(s)));
+  deep.forEach((d, i) => { scouts[i] = d; });
+  scouts.forEach(s => { s.gate = qualityGate(s); });
+  const ranked = rankScouts(scouts);
+  scouts.splice(0, scouts.length, ...ranked);
+  console.log(`Quality gate: ${scouts.filter(s => s.gate?.pass).length}/${scouts.length} passed.`);
 
   scouts.forEach(s => { s.entryPriceUsd = s.pool.priceUsd; });
   let reportCount = 0;
