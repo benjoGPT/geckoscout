@@ -7,7 +7,7 @@ interface Preview { outAmountUi: number; minOutUi: number; priceImpactPct: numbe
 
 export default function SwapPanel({ mint, symbol, refPrice }: { mint: string; symbol: string; refPrice?: number }) {
   const { connection } = useConnection();
-  const { publicKey, sendTransaction } = useWallet();
+  const { publicKey, signTransaction } = useWallet();
   const [usd, setUsd] = useState(10);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [status, setStatus] = useState<string>("");
@@ -23,18 +23,27 @@ export default function SwapPanel({ mint, symbol, refPrice }: { mint: string; sy
 
   async function doSwap() {
     if (!publicKey) return;
-    setBusy(true); setStatus("Building transaction…");
+    if (!signTransaction) { setStatus("This wallet can't sign transactions here — try Phantom, Solflare or Backpack."); return; }
+    setBusy(true); setStatus("Building and simulating transaction…");
     try {
+      // Server builds the tx, checks it has one signer + an explicit compute-unit limit, and simulates it on our RPC.
+      // If any of that fails we show the reason and never open the wallet.
       const r = await fetch("/api/swap", { method: "POST", body: JSON.stringify({ mint, usd, wallet: publicKey.toBase58() }) });
       const j = await r.json();
       if (j.error) throw new Error(j.error);
       const tx = VersionedTransaction.deserialize(Buffer.from(j.swapTransaction, "base64"));
-      setStatus("Approve in your wallet…");
-      const sig = await sendTransaction(tx, connection);
+      setStatus("Simulation passed ✓ — approve in your wallet…");
+      const signed = await signTransaction(tx);           // wallet only signs; we submit
+      setStatus("Submitting…");
+      const sig = await connection.sendRawTransaction(signed.serialize(), { skipPreflight: false, preflightCommitment: "confirmed", maxRetries: 3 });
       setStatus(`Sent: ${sig.slice(0, 8)}… — confirming`);
-      await connection.confirmTransaction(sig, "confirmed");
+      const res = await connection.confirmTransaction({ signature: sig, blockhash: tx.message.recentBlockhash, lastValidBlockHeight: j.lastValidBlockHeight }, "confirmed");
+      if (res.value.err) throw new Error(`Transaction failed on-chain: ${JSON.stringify(res.value.err)} — https://solscan.io/tx/${sig}`);
       setStatus(`Confirmed ✓ https://solscan.io/tx/${sig}`);
-    } catch (e: any) { setStatus(e.message ?? "Swap failed"); }
+    } catch (e: any) {
+      const m = String(e?.message ?? "Swap failed");
+      setStatus(/reject|cancel|declin/i.test(m) ? "Cancelled in wallet." : m);
+    }
     setBusy(false);
   }
 
