@@ -2,7 +2,10 @@ import { poolOhlcv, poolsMulti, solMarketChart } from "./coingecko";
 import type { Pick, PickPerf } from "./types";
 
 const H = 3600;
-const MAX_TRACK_DAYS = 30;          // stop re-pricing after this; last perf is frozen
+// Re-price picks for this many days, then freeze their last perf. Every live pick costs one OHLCV call per
+// track run, so this window (with TRACK_EVERY_HOURS) sets the CoinGecko bill. 14 days covers every
+// checkpoint (the last is +7d) with a week to spare. Override with TRACK_DAYS (7-60).
+export const MAX_TRACK_DAYS = Math.min(60, Math.max(7, Number(process.env.TRACK_DAYS) || 14));
 const CHECKPOINTS = { h1: 1, h6: 6, h24: 24, h72: 72, d7: 168 } as const;
 
 /** [ts_seconds, open, high, low, close, volume] */
