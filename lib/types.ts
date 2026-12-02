@@ -117,7 +117,8 @@ export interface PerfSummary {
   minAgeHours: number;
   overall: GroupStats & { meanReturnPct: number | null; bestPct: number | null; worstPct: number | null; avgPeakPct: number | null; avgDrawdownPct: number | null };
   byVerdict: Record<string, GroupStats>;
-  byGate: Record<string, GroupStats>;   // "passed" / "screened" / "before" (picked before the gate existed)
+  byGate: Record<string, GroupStats>;
+  byScore: Record<string, GroupStats>;  // "Strong" / "Fair" / "Weak" GeckoScout Score band at pick time   // "passed" / "screened" / "before" (picked before the gate existed)
   checkpointMedians: { h1: number | null; h6: number | null; h24: number | null; h72: number | null; d7: number | null };
 }
 

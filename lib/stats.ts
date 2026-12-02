@@ -1,4 +1,5 @@
 import type { GroupStats, PerfSummary, Pick } from "./types";
+import { scoreBand } from "./scoring";
 
 export const median = (xs: number[]): number | null => {
   if (!xs.length) return null;
@@ -47,6 +48,12 @@ export function summarize(picks: Pick[], now = new Date(), minAgeHours = 24): Pe
     const g = matured.filter(f);
     if (g.length) byGate[k] = group(g);
   }
+  // Score band at pick time (opportunity − 0.6 × risk, same bands as the site): does a higher score do better?
+  const byScore: Record<string, GroupStats> = {};
+  for (const k of ["Strong", "Fair", "Weak"]) {
+    const g = matured.filter(p => scoreBand(p.opportunity - 0.6 * p.risk).label === k);
+    if (g.length) byScore[k] = group(g);
+  }
   const cp = (k: "h1" | "h6" | "h24" | "h72" | "d7") =>
     median(picks.map(p => p.perf?.checkpoints[k]).filter((x): x is number => x != null));
 
@@ -57,7 +64,7 @@ export function summarize(picks: Pick[], now = new Date(), minAgeHours = 24): Pe
       bestPct: rets.length ? Math.max(...rets) : null, worstPct: rets.length ? Math.min(...rets) : null,
       avgPeakPct: mean(peaks), avgDrawdownPct: mean(dds),
     },
-    byVerdict, byGate,
+    byVerdict, byGate, byScore,
     checkpointMedians: { h1: cp("h1"), h6: cp("h6"), h24: cp("h24"), h72: cp("h72"), d7: cp("d7") },
   };
 }

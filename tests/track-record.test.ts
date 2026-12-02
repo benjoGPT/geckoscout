@@ -61,3 +61,17 @@ test("median handles odd, even and empty inputs", () => {
   assert.equal(median([4, 1, 2, 3]), 2.5);
   assert.equal(median([]), null);
 });
+
+test("picks are grouped by their GeckoScout Score band at pick time", () => {
+  const at = new Date(T0 + 48 * HOUR);
+  const s = summarize([
+    pick({ id: "a", opportunity: 90, risk: 20, perf: { returnPct: 40 } }),   // 78 -> Strong
+    pick({ id: "b", opportunity: 70, risk: 30, perf: { returnPct: -10 } }),  // 52 -> Fair
+    pick({ id: "c", opportunity: 50, risk: 60, perf: { returnPct: -50 } }),  // 14 -> Weak
+    pick({ id: "d", opportunity: 85, risk: 30, perf: { returnPct: 10 } }),   // 67 -> Strong
+  ], at);
+  assert.deepEqual(Object.keys(s.byScore), ["Strong", "Fair", "Weak"]);
+  assert.equal(s.byScore.Strong.n, 2);
+  assert.equal(s.byScore.Strong.medianReturnPct, 25);
+  assert.equal(s.byScore.Weak.medianReturnPct, -50);
+});

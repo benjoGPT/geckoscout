@@ -610,3 +610,47 @@ table.data a:hover { text-decoration: underline; text-underline-offset: 3px; }
   .tk-stats dd { font-size: 14px; }
   .tk-grid { gap: 12px; }
 }
+
+/* ---------- Track record ---------- */
+.method { margin-top: 14px; max-width: 720px; font-size: 13px; color: var(--text-2); }
+.method summary { cursor: pointer; color: var(--muted); width: fit-content; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.method summary::-webkit-details-marker { display: none; }
+.method summary::after { content: "+"; font-family: var(--font-geist-mono), monospace; }
+.method[open] summary::after { content: "−"; }
+.method summary:hover { color: var(--text); }
+.method p { margin-top: 8px; line-height: 1.6; }
+.perf-notice { margin-bottom: 16px; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); margin-bottom: 12px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg button { flex: none; height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--hover); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.group-table .badge .muted { font-weight: 400; margin-left: 4px; font-size: 12px; }
+.cp-chart { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 18px 0 14px; }
+.cp-col { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.cp-k { font-size: 12px; color: var(--muted); }
+.cp-plot { width: 100%; max-width: 56px; height: 140px; display: flex; flex-direction: column; }
+.cp-half { flex: 0 0 50%; display: flex; min-height: 0; }
+.cp-half.up { align-items: flex-end; border-bottom: 1px solid var(--line-strong); }
+.cp-half.down { align-items: flex-start; }
+.cp-half span { width: 100%; border-radius: 4px 4px 0 0; }
+.cp-half.down span { border-radius: 0 0 4px 4px; }
+.cp-half span.good { background: var(--good); } .cp-half span.bad { background: var(--bad); }
+.cp-v { font-size: 15px; font-weight: 500; }
+.perf-chips { margin-bottom: 8px; }
+.pick-st { margin-left: 8px; font-size: 12px; }
+.picks-table .tok-name b { font-weight: 600; }
+@media (max-width: 640px) {
+  .perf .page-head { padding: 28px 0 20px; }
+  .perf-stats { grid-template-columns: repeat(3, 1fr) !important; }
+  .perf-stats .stat, .perf-stats .stat + .stat { padding: 12px 0 12px 12px; border-left: 1px solid var(--line); border-top: 0; }
+  .perf-stats .stat:nth-child(3n + 1) { padding-left: 0; border-left: 0; }
+  .perf-stats .stat:nth-child(n + 4) { border-top: 1px solid var(--line); }
+  .perf-stats .stat .value { font-size: 19px; }
+  .perf-stats .stat .label { font-size: 11px; }
+  .cp-plot { height: 110px; }
+  .seg { display: flex; width: 100%; }
+  .seg button { flex: 1 1 auto; padding: 0 8px; font-size: 12.5px; }
+  .cp-v { font-size: 13px; }
+  .picks-table th, .picks-table td { padding-left: 4px; padding-right: 4px; }
+  .picks-table .pick-st { display: block; margin: 2px 0 0 28px; }
+}
