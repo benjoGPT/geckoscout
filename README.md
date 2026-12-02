@@ -106,6 +106,8 @@ node --env-file=.env node_modules/.bin/tsx scripts/track.ts   # re-price picks
 node --env-file=.env node_modules/.bin/next dev               # http://localhost:3000
 ```
 
+`npm test` runs the unit tests (no API keys or network needed; external APIs are mocked). They pin down the parts a silent bug would corrupt: how the track record counts returns (vanished pools = −100%, only picks ≥24h old), pick de-duplication, ranking, alert filtering, the pre-sign swap checks, and the live-price check in swap previews.
+
 Without Supabase variables, data is stored in `data/*.json`. Without Telegram variables, alerts print to the console. Full deploy steps (Supabase, GitHub Actions, Vercel, Telegram webhook) are in [`SETUP.md`](SETUP.md).
 
 ## Running costs
