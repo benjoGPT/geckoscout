@@ -207,7 +207,7 @@ export default function TokenPage() {
 
       {/* Chart + order panel */}
       <div className="tk-grid">
-        <section className="panel chart-panel" aria-label="Price chart"><PriceChart mint={mint} picks={chartPicks} /></section>
+        <section className="panel chart-panel tk-chart" aria-label="Price chart"><PriceChart mint={mint} picks={chartPicks} /></section>
         <aside className="tk-side">
           {s && (
             <div className="panel call">
@@ -216,7 +216,6 @@ export default function TokenPage() {
                   <div className="sub-title" title={RANK_EXPLAINER}>{SCORE_NAME}</div>
                   <div className="call-score-row"><div className={`call-score num ${band!.tone}`}>{score}<span>/100</span></div><span className={`score-pill ${band!.tone}`}>{band!.label}</span></div>
                 </div>
-                <VerdictBadge verdict={verdict} />
               </div>
               <Meter label="Opportunity" value={s.opportunity} kind="opp" />
               <Meter label="Risk (lower is safer)" value={s.risk} kind="risk" />
@@ -242,9 +241,9 @@ export default function TokenPage() {
           )}
           <div className="tk-feed"><TradeFeed trades={trades.data?.trades ?? null} failed={trades.failed} /></div>
         </aside>
-      </div>
 
-      {/* Detail tabs */}
+      {/* Detail tabs: under the chart on desktop, so the page reads chart → details with the order column alongside. */}
+      <div className="tk-details">
       <div className="tabs" role="tablist" aria-label="Token details" id="tk-tabs">
         {TABS.map(([id, label]) => (
           <button key={id} role="tab" id={`tab-${id}`} aria-controls={`pane-${id}`} aria-selected={tab === id} className={`${tab === id ? "on" : ""}${id === "trades" ? " tab-m" : ""}`} onClick={() => setTab(id)}>{label}</button>
@@ -385,6 +384,8 @@ export default function TokenPage() {
             </section>
           </div>
         )}
+      </div>
+      </div>
       </div>
 
       <p className="footer">Automated analysis, not financial advice. Micro-cap tokens are extremely risky; most go to zero.</p>

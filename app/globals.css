@@ -327,7 +327,16 @@ table.data a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .tk-grid { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
-@media (min-width: 960px) { .tk-grid { grid-template-columns: minmax(0, 1fr) 320px; } }
+@media (min-width: 960px) {
+  /* Chart and details stack on the left; the score / trade / tape column runs down the right beside both. */
+  .tk-grid { grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto 1fr; grid-template-areas: "chart side" "details side"; column-gap: 20px; row-gap: 0; }
+  .tk-chart { grid-area: chart; }
+  .tk-side { grid-area: side; }
+  .tk-details { grid-area: details; min-width: 0; }
+  .tk-details .tabs { margin-top: 28px; }
+  .tk-details .pane-grid { gap: 28px 32px; }
+}
+.tk-details { min-width: 0; }
 .tk-side { display: grid; gap: 16px; }
 .chart-panel { padding: 14px 14px 10px; min-width: 0; }
 .chart-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; min-height: 28px; }
