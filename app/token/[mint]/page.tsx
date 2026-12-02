@@ -2,22 +2,33 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import dynamic from "next/dynamic";
-import type { Pick, Scout } from "@/lib/types";
+import type { GroupStats, Pick, PoolSnapshot, Scout, TokenInfo } from "@/lib/types";
+import type { TokenLinks } from "@/lib/discovery";
+import type { ThesisCheck } from "@/lib/thesis";
 import { rankScore } from "@/lib/scoring";
 import SwapPanel from "../../SwapPanel";
 import { Meter, VerdictBadge, usd, pct, tone, VERDICT } from "../../ui";
 
 const PriceChart = dynamic(() => import("../../PriceChart"), { ssr: false, loading: () => <div className="chart"><div className="chart-box"><div className="chart-msg">Loading chart…</div></div></div> });
 
-const ago = (iso: string | null) => {
+interface TokenData { scout: Scout | null; scoutedAt: string | null; picks: Pick[]; record?: { byVerdict: Record<string, GroupStats>; matured: number; minAgeHours: number } }
+interface Live { at: string; pool: PoolSnapshot | null; info: TokenInfo | null; links: TokenLinks | null; thesis: ThesisCheck | null }
+
+const ago = (iso: string | null | undefined) => {
   if (!iso) return "unknown";
-  const h = (Date.now() - Date.parse(iso)) / 3.6e6;
-  return h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)}h ago` : `${(h / 24).toFixed(1)} days ago`;
+  const s = (Date.now() - Date.parse(iso)) / 1000, h = s / 3600;
+  return s < 90 ? "just now" : h < 1 ? `${Math.round(s / 60)} min ago` : h < 48 ? `${Math.round(h)}h ago` : `${Math.round(h / 24)} days ago`;
 };
-const age = (h: number | null | undefined) => h == null ? "–" : h < 48 ? `${Math.round(h)} hours` : h < 24 * 60 ? `${Math.round(h / 24)} days` : `${(h / 24 / 30).toFixed(1)} months`;
+const age = (h: number | null | undefined) => h == null ? "–" : h < 48 ? `${Math.round(h)}h` : h < 24 * 60 ? `${Math.round(h / 24)} days` : `${(h / 24 / 30).toFixed(1)} mo`;
 const price = (p: number | null | undefined) => p == null ? "–" : p >= 1 ? `$${p.toFixed(3)}` : `$${p.toPrecision(4)}`;
 const count = (n: number) => n.toLocaleString();
-const FRESH_HOURS = 6;
+const LIVE_EVERY_MS = 60_000;
+
+const THESIS = {
+  holding: { label: "Holding up", tone: "good" },
+  weakening: { label: "Weakening", tone: "warn" },
+  broken: { label: "Broken", tone: "bad" },
+} as const;
 
 /** Two-sided bar, e.g. buys vs sells. */
 function Split({ left, right, leftLabel, rightLabel }: { left: number; right: number; leftLabel: string; rightLabel: string }) {
@@ -34,10 +45,9 @@ function Split({ left, right, leftLabel, rightLabel }: { left: number; right: nu
 
 type Tone = "good" | "warn" | "bad" | "muted";
 function Check({ t, label, value, hint }: { t: Tone; label: string; value: string; hint?: string }) {
-  const icon = t === "good" ? "✓" : t === "bad" ? "✕" : t === "warn" ? "!" : "?";
   return (
     <li className="check">
-      <span className={`ico ${t}`} aria-hidden="true">{icon}</span>
+      <span className={`ico ${t}`} aria-hidden="true" />
       <div><div>{label}</div>{hint && <div className="hint">{hint}</div>}</div>
       <span className={`num ${t === "muted" ? "muted" : ""}`}>{value}</span>
     </li>
@@ -47,181 +57,279 @@ function Check({ t, label, value, hint }: { t: Tone; label: string; value: strin
 const BREAKDOWN_LABELS: Record<string, string> = {
   liquidity: "Liquidity", activity: "Trading activity", momentum: "Momentum", distribution: "Holder spread", legitimacy: "Legitimacy", age: "Maturity",
 };
+const TABS = [["analysis", "Analysis"], ["tracking", "Since the pick"], ["market", "Market"], ["safety", "Safety"]] as const;
+type Tab = (typeof TABS)[number][0];
 
 export default function TokenPage() {
   const { mint } = useParams<{ mint: string }>();
-  const [d, setD] = useState<{ scout: Scout | null; scoutedAt: string | null; picks: Pick[] } | null>(null);
+  const [d, setD] = useState<TokenData | null>(null);
+  const [live, setLive] = useState<Live | null>(null);
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
+  const [tab, setTab] = useState<Tab>("analysis");
+
   useEffect(() => {
     fetch(`/api/token/${encodeURIComponent(mint)}`).then(async r => { const j = await r.json(); if (!r.ok) setErr(j.error ?? "Not found"); else setD(j); });
   }, [mint]);
-  const entries = useMemo(() => (d?.picks ?? []).map(p => ({ at: p.pickedAt, price: p.entryPriceUsd, label: `Picked${p.verdict ? ` · ${VERDICT[p.verdict]?.label ?? ""}` : ""}` })), [d]);
+  // Live price/liquidity/links, refreshed every minute while the tab is visible.
+  useEffect(() => {
+    let stop = false;
+    const get = () => { if (document.visibilityState === "visible") fetch(`/api/live?mint=${encodeURIComponent(mint)}`).then(r => r.ok ? r.json() : null).then(j => { if (!stop && j) setLive(j); }).catch(() => {}); };
+    get();
+    const id = setInterval(get, LIVE_EVERY_MS);
+    return () => { stop = true; clearInterval(id); };
+  }, [mint]);
+  const chartPicks = useMemo(() => (d?.picks ?? []).map(p => ({ at: p.pickedAt, price: p.entryPriceUsd })), [d]);
 
   if (err) return <main className="wrap"><div className="page-head"><a className="back" href="/">← All scouts</a><p>{err}.</p></div></main>;
-  if (!d) return <main className="wrap"><div className="page-head"><p className="muted">Loading report…</p></div></main>;
+  if (!d) return <main className="wrap"><div className="page-head"><p className="muted">Loading…</p></div></main>;
 
-  const s = d.scout, r = s?.report, P = s?.pool, info = s?.info;
+  const s = d.scout, r = s?.report, snap = s?.pool;
+  const M = live?.pool ?? snap;                       // market numbers: live when we have them
+  const info = live?.info ?? s?.info ?? null;
+  const links = live?.links;
   const latestPick = d.picks.at(-1);
-  const symbol = P?.tokenSymbol ?? latestPick?.symbol ?? "token";
-  const pool = P?.poolAddress ?? latestPick?.poolAddress;
+  const verdict = r?.verdict ?? latestPick?.verdict ?? null;
+  const symbol = M?.tokenSymbol ?? latestPick?.symbol ?? "token";
+  const pool = M?.poolAddress ?? latestPick?.poolAddress;
   const status = latestPick?.perf?.status;
   const dead = status === "dead" || status === "missing";
-  const fresh = d.scoutedAt != null && (Date.now() - Date.parse(d.scoutedAt)) / 3.6e6 < FRESH_HOURS;
   const ext = { target: "_blank", rel: "noopener noreferrer" } as const;
   const why = r?.why_interesting ?? s?.highlights ?? [], risks = r?.key_risks ?? s?.flags ?? [];
-  const turnover = P && P.liquidityUsd > 0 ? P.volume.h24 / P.liquidityUsd : null;
-  const liqFdv = P?.fdvUsd ? (P.liquidityUsd / P.fdvUsd) * 100 : null;
-  const quote = P?.poolName.split(" / ")[1];
+  const turnover = M && M.liquidityUsd > 0 ? M.volume.h24 / M.liquidityUsd : null;
+  const liqFdv = M?.fdvUsd ? (M.liquidityUsd / M.fdvUsd) * 100 : null;
+  const quote = M?.poolName.split(" / ")[1];
   const auth = (v: boolean | null | undefined): Tone => v == null ? "muted" : v ? "good" : "bad";
+  const thesis = live?.thesis;
+  const rec = verdict ? d.record?.byVerdict[verdict] : undefined;
+  const perf = latestPick?.perf;
+  const sinceRet = status === "missing" ? -100 : perf?.returnPct ?? null;
+
+  const socials = [
+    ...(links?.websites ?? []).map((u, i) => ({ href: u, label: i ? "Website 2" : "Website" })),
+    links?.twitter && { href: `https://x.com/${links.twitter}`, label: "X" },
+    links?.telegram && { href: `https://t.me/${links.telegram}`, label: "Telegram" },
+    links?.discord && { href: links.discord, label: "Discord" },
+  ].filter(Boolean) as { href: string; label: string }[];
+  const explorers = [
+    pool && { href: `https://www.geckoterminal.com/solana/pools/${encodeURIComponent(pool)}`, label: "GeckoTerminal" },
+    { href: `https://solscan.io/token/${encodeURIComponent(mint)}`, label: "Solscan" },
+    { href: `https://rugcheck.xyz/tokens/${encodeURIComponent(mint)}`, label: "RugCheck" },
+  ].filter(Boolean) as { href: string; label: string }[];
 
   return (
-    <main className="wrap">
-      <div className="page-head token-head">
-        <a className="back" href="/">← All scouts</a>
-        <div className="token-top">
+    <main className="wrap tk">
+      <a className="back" href="/">← All scouts</a>
+
+      {/* Identity */}
+      <header className="tk-head">
+        <div className="tk-id">
+          {links?.image
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img className="tk-icon" src={links.image} alt="" width={40} height={40} referrerPolicy="no-referrer" />
+            : <span className="tk-icon tk-icon-fallback" aria-hidden="true">{symbol.slice(0, 1)}</span>}
           <div>
-            <div className="token-title"><h1>{symbol}</h1><VerdictBadge verdict={r?.verdict ?? latestPick?.verdict} /></div>
-            <div className="token-meta">
-              {quote && <span>{symbol} / {quote}</span>}{P?.dex && <span>{P.dex}</span>}
-              <code title={mint}>{mint.slice(0, 4)}…{mint.slice(-4)}</code>
-              <button className="copy" onClick={() => navigator.clipboard?.writeText(mint).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })} aria-label="Copy token address">{copied ? "Copied" : "Copy"}</button>
+            <div className="tk-name"><h1>{symbol}</h1>{quote && <span className="tk-pair">/ {quote}</span>}<VerdictBadge verdict={verdict} /></div>
+            <div className="tk-meta">
+              {M?.dex && <span>{M.dex}</span>}
+              <span className="tk-addr"><code title={mint}>{mint.slice(0, 4)}…{mint.slice(-4)}</code>
+                <button className="copy" onClick={() => navigator.clipboard?.writeText(mint).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })} aria-label="Copy token address">{copied ? "Copied" : "Copy"}</button></span>
             </div>
           </div>
-          {P && (
-            <div className="token-price">
-              <div className="num big">{price(P.priceUsd)}</div>
-              <div className={`num ${tone(P.priceChangePct.h24)}`}>{pct(P.priceChangePct.h24, 1)} <span className="muted">24h</span></div>
-            </div>
-          )}
         </div>
-      </div>
+        <nav className="tk-links" aria-label="Project and explorer links">
+          {socials.map(l => <a key={l.href} className="link-chip" {...ext} href={l.href}>{l.label}</a>)}
+          {socials.length > 0 && <span className="tk-sep" aria-hidden="true" />}
+          {explorers.map(l => <a key={l.href} className="link-chip quiet" {...ext} href={l.href}>{l.label}</a>)}
+        </nav>
+      </header>
+
+      {/* Ticker bar */}
+      {M && (
+        <section className="ticker" aria-label="Market">
+          <div className="tk-price">
+            <div className="num big">{price(M.priceUsd)}</div>
+            <div className={`num ${tone(M.priceChangePct.h24)}`}>{pct(M.priceChangePct.h24, 1)} <span className="muted">24h</span></div>
+          </div>
+          <dl className="tk-stats">
+            <div><dt>Liquidity</dt><dd className="num">{usd(M.liquidityUsd)}</dd></div>
+            <div><dt>24h volume</dt><dd className="num">{usd(M.volume.h24)}</dd></div>
+            <div><dt>FDV</dt><dd className="num">{usd(M.fdvUsd)}</dd></div>
+            {M.marketCapUsd != null && <div><dt>Market cap</dt><dd className="num">{usd(M.marketCapUsd)}</dd></div>}
+            <div><dt>Holders</dt><dd className="num">{info?.holderCount != null ? count(info.holderCount) : "–"}</dd></div>
+            <div><dt>Pool age</dt><dd className="num">{age(M.ageHours)}</dd></div>
+          </dl>
+          <div className="tk-fresh">{live?.pool ? <><span className="live-dot" aria-hidden="true" />Live</> : <>Scout data · {ago(d.scoutedAt)}</>}</div>
+        </section>
+      )}
 
       {dead && (
-        <div className="notice bad" style={{ marginBottom: 20 }}>
+        <div className="notice bad tk-notice">
           <b>This token looks {status === "missing" ? "delisted" : "dead"}.</b> Since it was scouted, {status === "missing" ? "its pool stopped appearing in CoinGecko data" : "liquidity collapsed or the price fell 90%+"}. Trading is disabled here.
         </div>
       )}
 
-      {P && (
-        <div className="stats glance">
-          <div className="stat"><div className="label">Liquidity</div><div className="value num">{usd(P.liquidityUsd)}</div></div>
-          <div className="stat"><div className="label">Volume 24h</div><div className="value num">{usd(P.volume.h24)}</div></div>
-          <div className="stat"><div className="label">FDV</div><div className="value num">{usd(P.fdvUsd)}</div></div>
-          <div className="stat"><div className="label">Holders</div><div className="value num">{info?.holderCount != null ? count(info.holderCount) : "–"}</div></div>
-          <div className="stat"><div className="label">Pool age</div><div className="value">{age(P.ageHours)}</div></div>
-          <div className="stat"><div className="label">Score</div><div className="value num">{s ? rankScore(s) : "–"}<span className="muted" style={{ fontSize: 14 }}> /100</span></div></div>
-        </div>
-      )}
-
-      <section className="panel chart-panel">
-        <div className="panel-row">
-          <div className="panel-title" style={{ margin: 0 }}>Price</div>
-          <div className="ext">
-            {pool && <a {...ext} href={`https://www.geckoterminal.com/solana/pools/${encodeURIComponent(pool)}`}>GeckoTerminal ↗</a>}
-            <a {...ext} href={`https://solscan.io/token/${encodeURIComponent(mint)}`}>Solscan ↗</a>
-            <a {...ext} href={`https://rugcheck.xyz/tokens/${encodeURIComponent(mint)}`}>RugCheck ↗</a>
-          </div>
-        </div>
-        <PriceChart mint={mint} entries={entries} />
-      </section>
-
-      <div className="token-grid">
-        <div className="main-col">
+      {/* Chart + order panel */}
+      <div className="tk-grid">
+        <section className="panel chart-panel" aria-label="Price chart"><PriceChart mint={mint} picks={chartPicks} /></section>
+        <aside className="tk-side">
           {s && (
-            <article className="panel report">
-              <div className="panel-title">Claude&apos;s report</div>
-              {r ? <h2>{r.headline}</h2> : <h2>No written report for this scout</h2>}
-              {r && <p className="summary">{r.summary}</p>}
-              <div className="pts">
-                {why.length > 0 && <div className="why"><h3 className="good">Why it&apos;s interesting</h3><ul>{why.map(h => <li key={h}>{h}</li>)}</ul></div>}
-                {risks.length > 0 && <div className="risk"><h3 className="warn">Key risks</h3><ul>{risks.map(f => <li key={f}>{f}</li>)}</ul></div>}
+            <div className="panel call">
+              <div className="call-top">
+                <div><div className="sub-title">GeckoScout score</div><div className="call-score num">{rankScore(s)}<span>/100</span></div></div>
+                <VerdictBadge verdict={verdict} />
               </div>
-              {r && <p className="verdict-line"><b style={{ color: "var(--text)" }}>Verdict:</b> {r.verdict_reason} <span className="muted">· confidence {r.confidence}</span></p>}
-            </article>
+              <Meter label="Opportunity" value={s.opportunity} kind="opp" />
+              <Meter label="Risk (lower is safer)" value={s.risk} kind="risk" />
+              {thesis && (
+                <button className="call-status" onClick={() => { setTab("tracking"); document.getElementById("tk-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
+                  <span>Call since scout</span>
+                  <span className={`badge ${THESIS[thesis.status].tone}`}>{THESIS[thesis.status].label}</span>
+                </button>
+              )}
+            </div>
           )}
-
-          {P && (
-            <section className="panel">
-              <div className="panel-title">Trading activity</div>
-              <div className="tf-table" role="table" aria-label="Price change and volume by window">
-                <div role="row" className="tf-row head"><span role="columnheader" /><span role="columnheader">1h</span><span role="columnheader">6h</span><span role="columnheader">24h</span></div>
-                <div role="row" className="tf-row"><span role="rowheader">Price change</span>
-                  {(["h1", "h6", "h24"] as const).map(k => <span key={k} role="cell" className={`num ${tone(P.priceChangePct[k])}`}>{pct(P.priceChangePct[k], 1)}</span>)}</div>
-                <div role="row" className="tf-row"><span role="rowheader">Volume</span>
-                  {(["h1", "h6", "h24"] as const).map(k => <span key={k} role="cell" className="num">{usd(P.volume[k])}</span>)}</div>
-              </div>
-              <div className="split-grid">
-                <div><div className="sub-title">Trades, 24h</div><Split left={P.txns24h.buys} right={P.txns24h.sells} leftLabel="buys" rightLabel="sells" /></div>
-                <div><div className="sub-title">Unique wallets, 24h</div><Split left={P.txns24h.buyers} right={P.txns24h.sellers} leftLabel="buyers" rightLabel="sellers" /></div>
-              </div>
-              <dl className="kv ratios">
-                <dt>Volume ÷ liquidity <span className="hint">how many times the pool turned over today</span></dt><dd className="num">{turnover != null ? `${turnover.toFixed(1)}×` : "–"}</dd>
-                <dt>Liquidity ÷ FDV <span className="hint">under ~5% means big sells move price hard</span></dt><dd className={`num ${liqFdv != null && liqFdv < 5 ? "warn" : ""}`}>{liqFdv != null ? `${liqFdv.toFixed(1)}%` : "–"}</dd>
-                {P.marketCapUsd != null && <><dt>Market cap</dt><dd className="num">{usd(P.marketCapUsd)}</dd></>}
-              </dl>
-            </section>
-          )}
-
-          {d.picks.length > 0 && (
-            <section>
-              <div className="panel-title" style={{ marginTop: 8 }}>Pick history</div>
-              <div className="table-wrap">
-                <table className="data">
-                  <thead><tr><th>Picked</th><th className="hide-sm">Verdict</th><th className="r">Entry</th><th className="r">Return</th><th className="r hide-sm">Peak</th><th className="r">vs SOL</th></tr></thead>
-                  <tbody>{d.picks.map(p => {
-                    const ret = p.perf?.status === "missing" ? -100 : p.perf?.returnPct, sol = p.perf?.solReturnPct;
-                    const ex = ret != null && sol != null ? ret - sol : null;
-                    return (
-                      <tr key={p.id}><td className="muted">{ago(p.pickedAt)}</td><td className="hide-sm"><VerdictBadge verdict={p.verdict} /></td><td className="r num">{price(p.entryPriceUsd)}</td>
-                        <td className={`r num ${tone(ret)}`}>{pct(ret)}</td><td className="r num good hide-sm">{pct(p.perf?.peakReturnPct)}</td>
-                        <td className={`r num ${tone(ex)}`}>{pct(ex)}</td></tr>);
-                  })}</tbody>
-                </table>
-              </div>
-            </section>
-          )}
-        </div>
-
-        <aside className="side">
           {!dead && (
             <div className="panel">
               <div className="panel-title">Trade {symbol}</div>
-              <SwapPanel mint={mint} symbol={symbol} pool={P?.poolAddress} />
-              <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Live Jupiter quote, capped at $25 and 3% price impact. Your wallet signs; GeckoScout never holds funds.</p>
+              <SwapPanel mint={mint} symbol={symbol} pool={M?.poolAddress} />
+              <p className="fine">Live Jupiter quote, capped at $25 and 3% price impact. Your wallet signs; GeckoScout never holds funds.</p>
             </div>
           )}
-          {s && (
-            <div className="panel">
-              <div className="panel-title">Scores</div>
-              <Meter label="Overall" value={rankScore(s)} kind="score" />
-              <Meter label="Opportunity" value={s.opportunity} kind="opp" />
-              <Meter label="Risk (lower is safer)" value={s.risk} kind="risk" />
-              <div className="sub-title" style={{ marginTop: 18 }}>What drives the score</div>
+        </aside>
+      </div>
+
+      {/* Detail tabs */}
+      <div className="tabs" role="tablist" aria-label="Token details" id="tk-tabs">
+        {TABS.map(([id, label]) => (
+          <button key={id} role="tab" id={`tab-${id}`} aria-controls={`pane-${id}`} aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+
+      <div role="tabpanel" id={`pane-${tab}`} aria-labelledby={`tab-${tab}`} className="tab-pane">
+        {tab === "analysis" && (
+          s ? (
+            <article className="report">
+              <p className="byline">AI report · written by Claude from the numbers GeckoScout collected, {ago(d.scoutedAt)}</p>
+              <h2>{r ? r.headline : "No written report for this scout"}</h2>
+              {r && <p className="summary">{r.summary}</p>}
+              <div className="pts">
+                {why.length > 0 && <div className="why"><h3>Why it&apos;s interesting</h3><ul>{why.map(h => <li key={h}>{h}</li>)}</ul></div>}
+                {risks.length > 0 && <div className="risk"><h3>Key risks</h3><ul>{risks.map(f => <li key={f}>{f}</li>)}</ul></div>}
+              </div>
+              {r && <p className="verdict-line"><b>Verdict.</b> {r.verdict_reason} <span className="muted">Confidence: {r.confidence}.</span></p>}
+            </article>
+          ) : <p className="muted">No scout report is stored for this token.</p>
+        )}
+
+        {tab === "tracking" && (
+          <div className="pane-grid">
+            <section>
+              <h3 className="pane-title">Is the call still holding up?</h3>
+              {thesis ? (
+                <>
+                  <p className={`thesis-status ${THESIS[thesis.status].tone}`}><span className={`badge ${THESIS[thesis.status].tone}`}>{THESIS[thesis.status].label}</span> compared with the scout {ago(d.scoutedAt)}</p>
+                  <ul className="notes">{thesis.notes.map(n => <li key={n.text} className={n.tone}>{n.text}</li>)}</ul>
+                  <p className="fine">Rechecked against live CoinGecko data every minute while this page is open.</p>
+                </>
+              ) : <p className="muted">Checking live data…</p>}
+            </section>
+            <section>
+              <h3 className="pane-title">Since GeckoScout picked it</h3>
+              {latestPick ? (
+                <dl className="kv">
+                  <dt>Picked</dt><dd>{ago(latestPick.pickedAt)} at <span className="num">{price(latestPick.entryPriceUsd)}</span></dd>
+                  <dt>Return</dt><dd className={`num ${tone(sinceRet)}`}>{pct(sinceRet, 1)}</dd>
+                  <dt>SOL over the same time</dt><dd className={`num ${tone(perf?.solReturnPct)}`}>{pct(perf?.solReturnPct, 1)}</dd>
+                  <dt>Best point</dt><dd className="num good">{pct(perf?.peakReturnPct, 1)}</dd>
+                  <dt>Worst point</dt><dd className="num bad">{pct(perf?.maxDrawdownPct, 1)}</dd>
+                </dl>
+              ) : <p className="muted">Scouted but not picked, so there&apos;s no tracked entry.</p>}
+              {verdict && (
+                <div className="record">
+                  <div className="sub-title">How GeckoScout&apos;s “{VERDICT[verdict]?.label}” calls have done</div>
+                  {rec && rec.n > 0 ? (
+                    <p><b className="num">{rec.n}</b> picks over {d.record?.minAgeHours}h old · <b className="num">{rec.winRate != null ? `${Math.round(rec.winRate * 100)}%` : "–"}</b> in profit · median <b className={`num ${tone(rec.medianReturnPct)}`}>{pct(rec.medianReturnPct)}</b> · median vs SOL <b className={`num ${tone(rec.medianExcessVsSolPct)}`}>{pct(rec.medianExcessVsSolPct)}</b>. <a href="/performance">Full record →</a></p>
+                  ) : <p className="muted">Not enough matured picks with this verdict yet. <a href="/performance">Track record →</a></p>}
+                </div>
+              )}
+            </section>
+            {d.picks.length > 1 && (
+              <section className="span-2">
+                <h3 className="pane-title">Every pick of {symbol}</h3>
+                <div className="table-wrap">
+                  <table className="data">
+                    <thead><tr><th>Picked</th><th className="hide-sm">Verdict</th><th className="r">Entry</th><th className="r">Return</th><th className="r hide-sm">Peak</th><th className="r">vs SOL</th></tr></thead>
+                    <tbody>{d.picks.map(p => {
+                      const ret = p.perf?.status === "missing" ? -100 : p.perf?.returnPct, sol = p.perf?.solReturnPct;
+                      const ex = ret != null && sol != null ? ret - sol : null;
+                      return (
+                        <tr key={p.id}><td className="muted">{ago(p.pickedAt)}</td><td className="hide-sm"><VerdictBadge verdict={p.verdict} /></td><td className="r num">{price(p.entryPriceUsd)}</td>
+                          <td className={`r num ${tone(ret)}`}>{pct(ret)}</td><td className="r num good hide-sm">{pct(p.perf?.peakReturnPct)}</td>
+                          <td className={`r num ${tone(ex)}`}>{pct(ex)}</td></tr>);
+                    })}</tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+
+        {tab === "market" && M && (
+          <div className="pane-grid">
+            <section>
+              <h3 className="pane-title">Price and volume</h3>
+              <div className="tf-table" role="table" aria-label="Price change and volume by window">
+                <div role="row" className="tf-row head"><span role="columnheader" /><span role="columnheader">1h</span><span role="columnheader">6h</span><span role="columnheader">24h</span></div>
+                <div role="row" className="tf-row"><span role="rowheader">Price change</span>
+                  {(["h1", "h6", "h24"] as const).map(k => <span key={k} role="cell" className={`num ${tone(M.priceChangePct[k])}`}>{pct(M.priceChangePct[k], 1)}</span>)}</div>
+                <div role="row" className="tf-row"><span role="rowheader">Volume</span>
+                  {(["h1", "h6", "h24"] as const).map(k => <span key={k} role="cell" className="num">{usd(M.volume[k])}</span>)}</div>
+              </div>
+              <dl className="kv ratios">
+                <dt>Volume ÷ liquidity <span className="hint">How many times the pool turned over today</span></dt><dd className="num">{turnover != null ? `${turnover.toFixed(1)}×` : "–"}</dd>
+                <dt>Liquidity ÷ FDV <span className="hint">Under about 5% means big sells move the price hard</span></dt><dd className={`num ${liqFdv != null && liqFdv < 5 ? "warn" : ""}`}>{liqFdv != null ? `${liqFdv.toFixed(1)}%` : "–"}</dd>
+              </dl>
+            </section>
+            <section>
+              <h3 className="pane-title">Who is trading</h3>
+              <div className="split-stack">
+                <div><div className="sub-title">Trades, 24h</div><Split left={M.txns24h.buys} right={M.txns24h.sells} leftLabel="buys" rightLabel="sells" /></div>
+                <div><div className="sub-title">Unique wallets, 24h</div><Split left={M.txns24h.buyers} right={M.txns24h.sellers} leftLabel="buyers" rightLabel="sellers" /></div>
+                <div><div className="sub-title">Unique wallets, last hour</div><Split left={M.txns1h.buyers} right={M.txns1h.sellers} leftLabel="buyers" rightLabel="sellers" /></div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {tab === "safety" && s && (
+          <div className="pane-grid">
+            <section>
+              <h3 className="pane-title">Safety checks</h3>
+              <ul className="checks">
+                <Check t={auth(info?.mintAuthorityRenounced)} label="Mint authority" value={info?.mintAuthorityRenounced == null ? "Unknown" : info.mintAuthorityRenounced ? "Renounced" : "Active"} hint="Active means more tokens can be printed" />
+                <Check t={auth(info?.freezeAuthorityRenounced)} label="Freeze authority" value={info?.freezeAuthorityRenounced == null ? "Unknown" : info.freezeAuthorityRenounced ? "Renounced" : "Active"} hint="Active means wallets can be frozen" />
+                <Check t={info?.top10Pct == null ? "muted" : info.top10Pct < 30 ? "good" : info.top10Pct < 50 ? "warn" : "bad"} label="Top 10 wallets hold" value={info?.top10Pct != null ? `${info.top10Pct.toFixed(0)}%` : "–"} />
+                <Check t={M?.ageHours == null ? "muted" : M.ageHours < 24 ? "bad" : M.ageHours < 24 * 7 ? "warn" : "good"} label="Pool age" value={age(M?.ageHours)} />
+                <Check t={info ? (info.hasWebsite && info.hasTwitter ? "good" : info.hasWebsite || info.hasTwitter ? "warn" : "bad") : "muted"} label="Website and X account"
+                  value={info ? [info.hasWebsite && "Site", info.hasTwitter && "X"].filter(Boolean).join(" + ") || "None" : "–"} />
+                <Check t={info?.gtScore == null ? "muted" : info.gtScore >= 60 ? "good" : info.gtScore >= 40 ? "warn" : "bad"} label="GeckoTerminal score" value={info?.gtScore != null ? `${Math.round(info.gtScore)}/100` : "–"} />
+              </ul>
+              <p className="fine">{live?.info ? "From live CoinGecko data." : `From scout data, ${ago(d.scoutedAt)}.`}</p>
+            </section>
+            <section>
+              <h3 className="pane-title">What drives the score</h3>
               <ul className="mini-bars">
                 {Object.entries(s.breakdown).map(([k, v]) => (
                   <li key={k}><span>{BREAKDOWN_LABELS[k] ?? k}</span><span className="mini"><span style={{ width: `${Math.max(0, Math.min(100, v))}%` }} /></span><b className="num">{Math.round(v)}</b></li>
                 ))}
               </ul>
-            </div>
-          )}
-          {s && (
-            <div className="panel">
-              <div className="panel-title">Safety checks</div>
-              <ul className="checks">
-                <Check t={auth(info?.mintAuthorityRenounced)} label="Mint authority" value={info?.mintAuthorityRenounced == null ? "Unknown" : info.mintAuthorityRenounced ? "Renounced" : "Active"} hint="Active means more tokens can be printed" />
-                <Check t={auth(info?.freezeAuthorityRenounced)} label="Freeze authority" value={info?.freezeAuthorityRenounced == null ? "Unknown" : info.freezeAuthorityRenounced ? "Renounced" : "Active"} hint="Active means wallets can be frozen" />
-                <Check t={info?.top10Pct == null ? "muted" : info.top10Pct < 30 ? "good" : info.top10Pct < 50 ? "warn" : "bad"} label="Top 10 wallets hold" value={info?.top10Pct != null ? `${info.top10Pct.toFixed(0)}%` : "–"} />
-                <Check t={P?.ageHours == null ? "muted" : P.ageHours < 24 ? "bad" : P.ageHours < 24 * 7 ? "warn" : "good"} label="Pool age" value={age(P?.ageHours)} />
-                <Check t={info ? (info.hasWebsite && info.hasTwitter ? "good" : info.hasWebsite || info.hasTwitter ? "warn" : "bad") : "muted"} label="Website / X account"
-                  value={info ? [info.hasWebsite && "Site", info.hasTwitter && "X"].filter(Boolean).join(" + ") || "None" : "–"} />
-                <Check t={info?.gtScore == null ? "muted" : info.gtScore >= 60 ? "good" : info.gtScore >= 40 ? "warn" : "bad"} label="GeckoTerminal score" value={info?.gtScore != null ? `${Math.round(info.gtScore)}/100` : "–"} />
-              </ul>
-              <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>From scout data {ago(d.scoutedAt)}{!fresh && " · may be stale"}.</p>
-            </div>
-          )}
-        </aside>
+              <p className="fine">Each part is scored 0–100 from CoinGecko data at scout time. The overall score weighs opportunity against risk.</p>
+            </section>
+          </div>
+        )}
       </div>
+
       <p className="footer">Automated analysis, not financial advice. Micro-cap tokens are extremely risky; most go to zero.</p>
     </main>
   );

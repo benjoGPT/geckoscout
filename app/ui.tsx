@@ -5,14 +5,21 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import logo from "./logo.png";
+import logoLight from "./logo-light.png";
 import wordmark from "./wordmark.png";
 import wordmarkLight from "./wordmark-light.png";
 
 // Wallet button touches window; load client-only to avoid hydration mismatch.
 const WalletMultiButton = dynamic(() => import("@solana/wallet-adapter-react-ui").then(m => m.WalletMultiButton), { ssr: false });
 
+/** The gecko mark; the light-mode artwork swaps in on light backgrounds. */
 export function Logo({ size = 32, priority = false }: { size?: number; priority?: boolean }) {
-  return <Image src={logo} alt="" width={size} height={size} priority={priority} />;
+  return (
+    <>
+      <Image src={logo} alt="" width={size} height={size} priority={priority} className="wm-dark" />
+      <Image src={logoLight} alt="" width={size} height={size} priority={priority} className="wm-light" />
+    </>
+  );
 }
 
 export function SiteHeader() {
