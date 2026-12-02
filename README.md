@@ -18,7 +18,7 @@
 1. **[geckoscout.xyz](https://geckoscout.xyz)**: the latest scout run, ranked by risk-adjusted score, each with Claude's report. The header shows when the agent last ran.
 2. **Click any token** for its full report, its pick history and a swap preview. No wallet is needed to preview; the preview checks the Jupiter fill against CoinGecko's *live* pool price.
 3. **[/performance](https://geckoscout.xyz/performance)**: every pick since launch, scored against simply holding SOL, split by Claude's verdict. Picks count once they're 24h old.
-4. **Telegram:** message [@GeckoScoutBot](https://t.me/GeckoScoutBot) `/top`, `/token SYMBOL` or `/track`. Read-only commands are open to everyone.
+4. **Telegram:** message [@GeckoScoutBot](https://t.me/GeckoScoutBot) `/top`, `/token SYMBOL`, `/check SYMBOL`, `/recent`, `/gate` or `/track`. `/watch SYMBOL` messages you when a token weakens, breaks, recovers or moves 20%+ (checked on each tracking run; `/watchlist`, `/unwatch`). Commands are open to everyone, rate-limited per chat.
 5. **Check it's really autonomous:** the [scheduled runs](https://github.com/benjoGPT/geckoscout/actions/workflows/agent.yml?query=event%3Aschedule) on GitHub Actions. Nobody presses a button.
 6. **Check the maths:** `npm test` runs the unit tests for the track-record rules, ranking and swap safety checks (no keys needed).
 

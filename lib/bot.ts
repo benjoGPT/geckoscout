@@ -27,6 +27,6 @@ export async function handleUpdate(u: any): Promise<{ chatId: string; text: stri
   if (at && BOT_USERNAME() && at !== BOT_USERNAME()) return null;
   const owner = chatId === CHAT_ID();
   if (!owner && (!isPublic() || rateLimited(chatId))) return null;
-  const reply = await handleCommand(text);
+  const reply = await handleCommand(text, chatId);
   return reply ? { chatId, text: reply } : null;
 }

@@ -1,4 +1,8 @@
-import { store } from "../lib/store";
+import { store, WatchesUnavailable } from "../lib/store";
+import { livePools } from "../lib/live";
+import { evaluateWatch } from "../lib/watch";
+import { COMMANDS } from "../lib/commands";
+import { syncCommands } from "../lib/telegram";
 import { updateAll } from "../lib/tracker";
 import { summarize, effectiveReturn } from "../lib/stats";
 import { send, formatDeadAlert, formatBrokenAlert, formatRunFailure, sleep } from "../lib/telegram";
@@ -34,6 +38,13 @@ async function main() {
   await db.upsertPicks(changed);
   console.log(`[${db.kind}] Updated ${updated}, failed ${failed}, wrote ${changed.length}.`);
 
+  // Telegram /watch. Its own try: a watchlist problem must never fail the pick tracking above.
+  try { await checkWatches(); } catch (e) {
+    if (e instanceof WatchesUnavailable) console.log("Watchlist off: the watches table doesn't exist yet (run supabase/schema.sql).");
+    else console.error("watch check failed:", (e as Error).message);
+  }
+  await syncCommands(COMMANDS).catch(() => {});
+
   const s = summarize(picks);
   const f = (x: number | null, d = 0) => (x == null ? "n/a" : `${x >= 0 ? "+" : ""}${x.toFixed(d)}%`);
   console.log(`\n${s.matured}/${s.total} picks are ≥${s.minAgeHours}h old.`);
@@ -43,6 +54,28 @@ async function main() {
     peak: f(p.perf?.peakReturnPct ?? null), dd: f(p.perf?.maxDrawdownPct ?? null), status: p.perf?.status ?? "-",
   })));
 }
+/** One batched pool call per 30 watched tokens, then at most one message per watch. */
+async function checkWatches() {
+  const db = store();
+  const watches = await db.listWatches();
+  if (!watches.length) return;
+  const uniq = new Map(watches.map(w => [w.tokenAddress, { mint: w.tokenAddress, pool: w.poolAddress }]));
+  const live = await livePools([...uniq.values()]);
+  const changed = [];
+  let sent = 0;
+  for (const w of watches) {
+    const { next, message } = evaluateWatch(w, live.get(w.tokenAddress) ?? null);
+    if (message) {
+      if (!(await send(message, w.chatId))) continue;   // not delivered: keep the old state so it retries next run
+      sent++;
+      await sleep(400);
+    }
+    changed.push(next);
+  }
+  await db.saveWatches(changed);
+  console.log(`Watches: ${watches.length} across ${uniq.size} tokens, ${sent} message${sent === 1 ? "" : "s"} sent.`);
+}
+
 main().catch(async e => {
   console.error(e);
   await send(formatRunFailure("track", e)).catch(() => {});

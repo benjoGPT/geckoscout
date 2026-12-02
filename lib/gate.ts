@@ -35,3 +35,12 @@ export function qualityGate(s: Scout, now = new Date()): GateResult {
   if (d?.holderGrowth7dPct != null && d.holderGrowth7dPct <= -5) fails.push("Holder count is shrinking");
   return { pass: fails.length === 0, fails, checkedAt: now.toISOString() };
 }
+
+/** Groups a gate failure into a short category, for counting reasons across a run (e.g. the bot's /gate). */
+const REASONS: [RegExp, string][] = [
+  [/^Liquidity/, "Liquidity under $100K"], [/^Under \d+h old|^Pool age/, "Too new"], [/^Mint/, "Mint authority not renounced"],
+  [/^Freeze/, "Freeze authority not renounced"], [/Top 10|concentration/, "Holders too concentrated"],
+  [/buyers/, "Too few buyers"], [/^Volume/, "Volume out of range"], [/parabolic|300%/, "Parabolic move"],
+  [/selling/, "Heavy selling"], [/wallets make/, "Volume from a few wallets"], [/shrinking/, "Holder count shrinking"],
+];
+export const gateReason = (fail: string) => REASONS.find(([re]) => re.test(fail))?.[1] ?? fail;

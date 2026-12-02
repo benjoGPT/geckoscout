@@ -80,3 +80,27 @@ export async function tokenImages(mints: string[]): Promise<Record<string, strin
   if (iconCache.size > 2000) iconCache.clear();
   return Object.fromEntries(uniq.map(m => [m, iconCache.get(m)?.url ?? null]));
 }
+
+/** Live snapshots for many tokens at once (30 pools per API call), keyed by mint. Shares the 20s pool cache. */
+export async function livePools(items: { mint: string; pool: string }[]): Promise<Map<string, PoolSnapshot | null>> {
+  const out = new Map<string, PoolSnapshot | null>(), now = Date.now();
+  const need = items.filter(it => {
+    const h = poolCache.get(it.pool);
+    if (h && now - h.at < POOL_TTL) { out.set(it.mint, h.v); return false; }
+    return true;
+  });
+  for (let i = 0; i < need.length; i += 30) {
+    const batch = need.slice(i, i + 30);
+    try {
+      const res: any = await poolsMulti(batch.map(b => b.pool));
+      const snaps = ((res.data ?? []) as any[]).map(d => parsePool(d, "trending")).filter((x): x is PoolSnapshot => !!x);
+      for (const b of batch) {
+        const s = snaps.find(x => x.poolAddress === b.pool && x.tokenAddress === b.mint) ?? null;
+        if (poolCache.size > 500) poolCache.clear();
+        poolCache.set(b.pool, { at: now, v: s });
+        out.set(b.mint, s);
+      }
+    } catch { for (const b of batch) out.set(b.mint, poolCache.get(b.pool)?.v ?? null); }
+  }
+  return out;
+}

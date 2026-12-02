@@ -27,3 +27,13 @@ create trigger picks_touch before update on picks for each row execute function 
 -- only the server-side secret key (which bypasses RLS) can read or write.
 alter table scout_runs enable row level security;
 alter table picks enable row level security;
+
+-- Telegram /watch: one row per (chat, token). Safe to run on an existing project: it only adds this table.
+create table if not exists watches (
+  chat_id text not null,
+  token_address text not null,
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (chat_id, token_address)
+);
+alter table watches enable row level security;

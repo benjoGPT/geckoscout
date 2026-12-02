@@ -124,3 +124,13 @@ export function formatRunFailure(job: "scout" | "track", err: unknown, at = new 
     link ? `<a href="${link}">Open the run log →</a>` : "",
   ].filter(Boolean).join("\n");
 }
+
+/** Keep the bot's "/" menu in step with COMMANDS. Reads first, so it only writes when something changed. */
+export async function syncCommands(commands: { command: string; description: string }[]): Promise<void> {
+  if (!TOKEN()) return;
+  const want = commands.map(c => ({ command: c.command, description: c.description }));
+  const have: any = await fetch(API("getMyCommands")).then(r => r.json()).catch(() => null);
+  if (JSON.stringify(have?.result ?? null) === JSON.stringify(want)) return;
+  const res = await fetch(API("setMyCommands"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ commands: want }) });
+  console.log(res.ok ? "Telegram command menu updated." : `setMyCommands failed ${res.status}`);
+}

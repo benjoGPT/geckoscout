@@ -120,3 +120,19 @@ export interface PerfSummary {
   byGate: Record<string, GroupStats>;   // "passed" / "screened" / "before" (picked before the gate existed)
   checkpointMedians: { h1: number | null; h6: number | null; h24: number | null; h72: number | null; d7: number | null };
 }
+
+// ---------- Telegram watchlist ----------
+/** One chat watching one token. Baseline is the market at watch time; `last*` move on each alert so alerts don't repeat. */
+export interface Watch {
+  chatId: string;
+  tokenAddress: string;
+  poolAddress: string;
+  symbol: string;
+  createdAt: string;
+  basePriceUsd: number;
+  baseLiquidityUsd: number;
+  lastPriceUsd: number;              // price when the chat was last told about a move
+  lastStatus: "holding" | "weakening" | "broken";
+  lastAlertAt?: string;
+  lastCheckedAt?: string;
+}
