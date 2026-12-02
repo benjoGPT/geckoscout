@@ -4,7 +4,7 @@ import type { Scout } from "@/lib/types";
 import AgentHeader, { ago } from "./AgentHeader";
 import ScoutCard from "./ScoutCard";
 import { useTokenIcons } from "./ui";
-import { rankScouts, rankScore, RANK_EXPLAINER } from "@/lib/scoring";
+import { rankScouts, rankScore, RANK_EXPLAINER, SCORE_NAME } from "@/lib/scoring";
 
 type SortKey = "score" | "token" | "liq" | "ch";
 const SORTS: [SortKey, string][] = [["score", "Score"], ["ch", "24h change"], ["liq", "Liquidity"], ["token", "Name"]];
@@ -74,7 +74,7 @@ export default function Home() {
       <AgentHeader />
       <div className="section-head" id="scouts">
         <h2>Latest scouts</h2>
-        <span className="meta">{at ? `Updated ${ago(at)} · ` : ""}<span title={RANK_EXPLAINER}>ranked by risk-adjusted score</span></span>
+        <span className="meta">{at ? `Updated ${ago(at)} · ` : ""}<span title={RANK_EXPLAINER}>ranked by {SCORE_NAME}</span></span>
       </div>
 
       {!!scouts?.length && (

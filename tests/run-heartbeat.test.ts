@@ -11,7 +11,7 @@ test("summary says the run happened, how it was triggered, and what it found", (
   const msg = formatRunSummary({ candidates: 23, reports: 8, added: 2, alerted: 1, picksTotal: 12, top: scout({ mint: "CLAUDIA", opp: 89, risk: 25 }) }, AT, GH);
   assert.match(msg, /Scout run done<\/b> · scheduled · 15:17 UTC/);
   assert.match(msg, /23 candidates → 8 reports → 2 new picks · 1 alert\b/);
-  assert.match(msg, /CLAUDIA<\/b><\/a> · score 74 \(opp 89 \/ risk 25\)/);
+  assert.match(msg, /CLAUDIA<\/b><\/a> · 🟢 74 \(opp 89 \/ risk 25\)/);
   assert.match(msg, /href="https:\/\/github.com\/o\/r\/actions\/runs\/42">Run log/);
   assert.doesNotMatch(msg, /No new picks/);
 });

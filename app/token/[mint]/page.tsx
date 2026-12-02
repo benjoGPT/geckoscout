@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import type { GroupStats, Pick, PoolSnapshot, Scout, TokenInfo } from "@/lib/types";
 import type { TokenLinks } from "@/lib/discovery";
 import type { ThesisCheck } from "@/lib/thesis";
-import { rankScore } from "@/lib/scoring";
+import { rankScore, scoreBand, SCORE_NAME, RANK_EXPLAINER } from "@/lib/scoring";
 import SwapPanel from "../../SwapPanel";
 import { Meter, TokenIcon, VerdictBadge, useTokenIcons, usd, pct, tone, VERDICT } from "../../ui";
 import { tradeCapUsd } from "@/lib/limits";
@@ -59,7 +59,8 @@ function Check({ t, label, value, hint }: { t: Tone; label: string; value: strin
 const BREAKDOWN_LABELS: Record<string, string> = {
   liquidity: "Liquidity", activity: "Trading activity", momentum: "Momentum", distribution: "Holder spread", legitimacy: "Legitimacy", age: "Maturity",
 };
-const TABS = [["analysis", "Analysis"], ["tracking", "Since the pick"], ["market", "Market"], ["safety", "Safety"]] as const;
+// "Trades" only shows on phones; on wider screens the trade tape sits beside the chart instead.
+const TABS = [["analysis", "Analysis"], ["trades", "Trades"], ["tracking", "Since the pick"], ["market", "Market"], ["safety", "Safety"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function TokenPage() {
@@ -69,6 +70,9 @@ export default function TokenPage() {
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<Tab>("analysis");
+  const [sheet, setSheet] = useState(false);
+  const dockBtn = useRef<HTMLButtonElement>(null);
+  const sheetClose = useRef<HTMLButtonElement>(null);
   const icons = useTokenIcons();
 
   useEffect(() => {
@@ -96,6 +100,16 @@ export default function TokenPage() {
     const t = setTimeout(() => setFlash(""), 900);
     return () => clearTimeout(t);
   }, [live]);
+  // Mobile trade sheet: Escape closes it, the page behind doesn't scroll, focus moves in and back out.
+  useEffect(() => {
+    if (!sheet) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    sheetClose.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSheet(false); };
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); dockBtn.current?.focus(); };
+  }, [sheet]);
   const chartPicks = useMemo(() => (d?.picks ?? []).map(p => ({ at: p.pickedAt, price: p.entryPriceUsd })), [d]);
 
   if (err) return <main className="wrap"><div className="page-head"><a className="back" href="/">← All scouts</a><p>{err}.</p></div></main>;
@@ -121,6 +135,14 @@ export default function TokenPage() {
   const rec = verdict ? d.record?.byVerdict[verdict] : undefined;
   const perf = latestPick?.perf;
   const sinceRet = status === "missing" ? -100 : perf?.returnPct ?? null;
+  const score = s ? rankScore(s) : null, band = score != null ? scoreBand(score) : null;
+  const tradeBody = (
+    <>
+      <SwapPanel mint={mint} symbol={symbol} pool={M?.poolAddress} liquidityUsd={M?.liquidityUsd} />
+      <p className="fine">Live Jupiter quote. Size is capped at 0.25% of pool liquidity (${tradeCapUsd(M?.liquidityUsd)} here, $250 at most) and 3% price impact. Your wallet signs; GeckoScout never holds funds.</p>
+      <ImpactTable mint={mint} />
+    </>
+  );
 
   const socials = [
     ...(links?.websites ?? []).map((u, i) => ({ href: u, label: i ? "Website 2" : "Website" })),
@@ -190,7 +212,10 @@ export default function TokenPage() {
           {s && (
             <div className="panel call">
               <div className="call-top">
-                <div><div className="sub-title">GeckoScout score</div><div className="call-score num">{rankScore(s)}<span>/100</span></div></div>
+                <div>
+                  <div className="sub-title" title={RANK_EXPLAINER}>{SCORE_NAME}</div>
+                  <div className="call-score-row"><div className={`call-score num ${band!.tone}`}>{score}<span>/100</span></div><span className={`score-pill ${band!.tone}`}>{band!.label}</span></div>
+                </div>
                 <VerdictBadge verdict={verdict} />
               </div>
               <Meter label="Opportunity" value={s.opportunity} kind="opp" />
@@ -210,21 +235,19 @@ export default function TokenPage() {
             </div>
           )}
           {!dead && (
-            <div className="panel">
+            <div className="panel tk-trade">
               <div className="panel-title">Trade {symbol}</div>
-              <SwapPanel mint={mint} symbol={symbol} pool={M?.poolAddress} liquidityUsd={M?.liquidityUsd} />
-              <p className="fine">Live Jupiter quote. Size is capped at 0.25% of pool liquidity (${tradeCapUsd(M?.liquidityUsd)} here, $250 at most) and 3% price impact. Your wallet signs; GeckoScout never holds funds.</p>
-              <ImpactTable mint={mint} />
+              {!sheet && tradeBody}
             </div>
           )}
-          <TradeFeed trades={trades.data?.trades ?? null} failed={trades.failed} />
+          <div className="tk-feed"><TradeFeed trades={trades.data?.trades ?? null} failed={trades.failed} /></div>
         </aside>
       </div>
 
       {/* Detail tabs */}
       <div className="tabs" role="tablist" aria-label="Token details" id="tk-tabs">
         {TABS.map(([id, label]) => (
-          <button key={id} role="tab" id={`tab-${id}`} aria-controls={`pane-${id}`} aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>
+          <button key={id} role="tab" id={`tab-${id}`} aria-controls={`pane-${id}`} aria-selected={tab === id} className={`${tab === id ? "on" : ""}${id === "trades" ? " tab-m" : ""}`} onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
 
@@ -243,6 +266,8 @@ export default function TokenPage() {
             </article>
           ) : <p className="muted">No scout report is stored for this token.</p>
         )}
+
+        {tab === "trades" && <TradeFeed trades={trades.data?.trades ?? null} failed={trades.failed} />}
 
         {tab === "tracking" && (
           <div className="pane-grid">
@@ -363,6 +388,29 @@ export default function TokenPage() {
       </div>
 
       <p className="footer">Automated analysis, not financial advice. Micro-cap tokens are extremely risky; most go to zero.</p>
+
+      {/* Phones: a docked bar with the score and a Trade button that opens the order panel as a bottom sheet. */}
+      <div className="tk-dock">
+        {band ? (
+          <div className="dock-score" title={RANK_EXPLAINER}>
+            <span className={`dock-num num ${band.tone}`}>{score}</span>
+            <span className="dock-label"><span>{SCORE_NAME}</span><b className={band.tone}>{band.label}</b></span>
+          </div>
+        ) : <span />}
+        {!dead && <button ref={dockBtn} className="btn primary" onClick={() => setSheet(true)} aria-haspopup="dialog" aria-expanded={sheet}>Trade {symbol}</button>}
+      </div>
+      {sheet && (
+        <div className="sheet-wrap">
+          <div className="sheet-backdrop" onClick={() => setSheet(false)} aria-hidden="true" />
+          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+            <div className="sheet-head">
+              <h2 id="sheet-title">Trade {symbol}</h2>
+              <button ref={sheetClose} className="sheet-x" onClick={() => setSheet(false)} aria-label="Close">×</button>
+            </div>
+            {tradeBody}
+          </div>
+        </div>
+      )}
     </main>
   );
 }

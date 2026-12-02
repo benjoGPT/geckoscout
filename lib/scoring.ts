@@ -83,7 +83,16 @@ export function score(pool: PoolSnapshot, info: TokenInfo | null): Scout {
 export const rankValue = (s: Scout) => s.opportunity - 0.6 * s.risk;
 /** Rounded rank score for display. Shown next to every scout so the ordering is explainable. */
 export const rankScore = (s: Scout) => Math.round(rankValue(s));
-export const RANK_EXPLAINER = "Ranked by risk-adjusted score = opportunity − 0.6 × risk";
+export const SCORE_NAME = "GeckoScout Score";
+export const RANK_EXPLAINER = `${SCORE_NAME} = opportunity − 0.6 × risk`;
+/**
+ * Colour band for the GeckoScout Score. Anchored to the alert bar (opp ≥70, risk ≤45 gives at least 43):
+ * 60+ is strong, 45–59 fair, under 45 weak.
+ */
+export type ScoreTone = "good" | "warn" | "bad";
+export function scoreBand(v: number): { tone: ScoreTone; label: "Strong" | "Fair" | "Weak"; emoji: string } {
+  return v >= 60 ? { tone: "good", label: "Strong", emoji: "🟢" } : v >= 45 ? { tone: "warn", label: "Fair", emoji: "🟡" } : { tone: "bad", label: "Weak", emoji: "🔴" };
+}
 /** The ONE ordering used everywhere (web app, Telegram, pick logging): risk-adjusted score, ties broken by opportunity. */
 export const rankScouts = (scouts: Scout[]) =>
   [...scouts].sort((a, b) => rankValue(b) - rankValue(a) || b.opportunity - a.opportunity);

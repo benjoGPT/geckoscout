@@ -2,14 +2,14 @@
 // One scout as a card. The front shows the essentials; on hover (or keyboard focus) a sheet slides up with the
 // report headline and the checks behind the score. The whole card links to the full token page.
 import type { Scout } from "@/lib/types";
-import { rankScore } from "@/lib/scoring";
+import { rankScore, scoreBand, SCORE_NAME } from "@/lib/scoring";
 import { gateReason } from "@/lib/gate";
 import { TokenIcon, VerdictBadge, usd, pct, tone } from "./ui";
 
 function Ring({ value }: { value: number }) {
-  const v = Math.max(0, Math.min(100, Math.round(value))), r = 21, c = 2 * Math.PI * r;
+  const v = Math.max(0, Math.min(100, Math.round(value))), r = 21, c = 2 * Math.PI * r, band = scoreBand(value);
   return (
-    <div className="ring" role="img" aria-label={`Score ${v} out of 100`}>
+    <div className={`ring ${band.tone}`} role="img" aria-label={`${SCORE_NAME} ${Math.round(value)} out of 100, ${band.label.toLowerCase()}`}>
       <svg viewBox="0 0 50 50" aria-hidden="true">
         <circle cx="25" cy="25" r={r} className="ring-track" />
         <circle cx="25" cy="25" r={r} className="ring-fill" strokeDasharray={`${(v / 100) * c} ${c}`} />

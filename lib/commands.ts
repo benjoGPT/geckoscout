@@ -2,7 +2,7 @@
 import { esc } from "./telegram";
 import { store, WatchesUnavailable } from "./store";
 import { summarize, effectiveReturn } from "./stats";
-import { rankScouts, rankScore, RANK_EXPLAINER } from "./scoring";
+import { rankScouts, rankScore, scoreBand, RANK_EXPLAINER, SCORE_NAME } from "./scoring";
 import { SITE_URL, tokenUrl } from "./config";
 import { checkThesis } from "./thesis";
 import { liveToken, livePools } from "./live";
@@ -67,7 +67,7 @@ async function run(cmd: string, text: string, chatId: string): Promise<string | 
     const scouts = rankScouts(await db.latestScouts()).filter(s => !s.gate || s.gate.pass);
     if (!scouts.length) return "No token passed the quality gate in the latest run. See /gate for why.";
     return `<b>Top scouts</b>\n<i>${esc(RANK_EXPLAINER)}</i>\n\n` + scouts.slice(0, 5).map((s, i) =>
-      `${i + 1}. ${link(s.pool.tokenAddress, s.pool.tokenSymbol)} — score <b>${rankScore(s)}</b> (opp ${s.opportunity} / risk ${s.risk})${s.report ? ` · ${esc(s.report.verdict.replace("_", " "))}` : ""}`).join("\n") +
+      `${i + 1}. ${scoreBand(rankScore(s)).emoji} ${link(s.pool.tokenAddress, s.pool.tokenSymbol)} — <b>${rankScore(s)}</b> (opp ${s.opportunity} / risk ${s.risk})${s.report ? ` · ${esc(s.report.verdict.replace("_", " "))}` : ""}`).join("\n") +
       `\n\n<a href="${SITE_URL}">Full reports →</a>`;
   }
 
@@ -86,7 +86,7 @@ async function run(cmd: string, text: string, chatId: string): Promise<string | 
       const s = r.scout, rep = s.report;
       return [
         `${link(r.mint, r.symbol)}${rep ? ` — ${esc(rep.verdict.replace("_", " ").toUpperCase())}` : ""}`,
-        `Score <b>${rankScore(s)}</b> (opp ${s.opportunity} / risk ${s.risk})${s.gate ? ` · gate ${s.gate.pass ? "passed" : "screened out"}` : ""}`,
+        `${scoreBand(rankScore(s)).emoji} ${SCORE_NAME} <b>${rankScore(s)}</b> · ${scoreBand(rankScore(s)).label} (opp ${s.opportunity} / risk ${s.risk})${s.gate ? ` · gate ${s.gate.pass ? "passed" : "screened out"}` : ""}`,
         rep ? `<i>${esc(rep.headline)}</i>\n${esc(rep.summary)}` : s.flags.slice(0, 3).map(x => `⚠️ ${esc(x)}`).join("\n"),
         `<a href="${tokenUrl(r.mint)}">Full report &amp; swap preview →</a> · <code>/watch ${esc(r.symbol)}</code>`,
       ].filter(Boolean).join("\n");

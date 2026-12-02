@@ -1,6 +1,6 @@
 import type { Pick, Scout } from "./types";
 import { SITE_URL, tokenUrl } from "./config";
-import { rankScore } from "./scoring";
+import { rankScore, scoreBand, SCORE_NAME } from "./scoring";
 
 const TOKEN = () => process.env.TELEGRAM_BOT_TOKEN ?? "";
 export const CHAT_ID = () => process.env.TELEGRAM_CHAT_ID ?? "";
@@ -31,7 +31,7 @@ export function formatPickAlert(s: Scout): string {
   const lines = [
     `🦎 <b>GeckoScout: ${esc(p.tokenSymbol)}</b>${r ? ` — ${esc(r.verdict.replace("_", " ").toUpperCase())}` : ""}`,
     r ? `<i>${esc(r.headline)}</i>` : "",
-    `Opportunity <b>${s.opportunity}</b> · Risk <b>${s.risk}</b>${r ? ` · Confidence ${esc(r.confidence)}` : ""}`,
+    `${scoreBand(rankScore(s)).emoji} ${SCORE_NAME} <b>${rankScore(s)}</b> · Opportunity ${s.opportunity} · Risk ${s.risk}${r ? ` · Confidence ${esc(r.confidence)}` : ""}`,
     `Liq ${usd(p.liquidityUsd)} · Vol24h ${usd(p.volume.h24)} · FDV ${usd(p.fdvUsd)} · 24h ${pctS(p.priceChangePct.h24)}`,
     "",
     r ? esc(r.summary) : "",
@@ -109,7 +109,7 @@ export function formatRunSummary(r: RunStats, at = new Date(), env: Env = proces
     `🦎 <b>Scout run done</b> · ${runKind(env)} · ${hhmm(at)}`,
     `${r.candidates} candidates → ${r.reports} reports → ${r.added} new pick${r.added === 1 ? "" : "s"} · ${r.alerted} alert${r.alerted === 1 ? "" : "s"}`,
     r.added === 0 ? "<i>No new picks: the top tokens were already picked in the last 7 days.</i>" : "",
-    r.top ? `Top now: <a href="${tokenUrl(r.top.pool.tokenAddress)}"><b>${esc(r.top.pool.tokenSymbol)}</b></a> · score ${rankScore(r.top)} (opp ${r.top.opportunity} / risk ${r.top.risk})` : "",
+    r.top ? `Top now: <a href="${tokenUrl(r.top.pool.tokenAddress)}"><b>${esc(r.top.pool.tokenSymbol)}</b></a> · ${scoreBand(rankScore(r.top)).emoji} ${rankScore(r.top)} (opp ${r.top.opportunity} / risk ${r.top.risk})` : "",
     `${r.picksTotal} picks tracked · ${link ? `<a href="${link}">Run log</a> · ` : ""}<a href="${SITE_URL}">Open app</a>`,
   ].filter(Boolean).join("\n");
 }
