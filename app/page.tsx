@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import type { Scout } from "@/lib/types";
 import SwapPanel from "./SwapPanel";
+import { rankScouts, rankScore, RANK_EXPLAINER } from "@/lib/scoring";
 
 // Wallet button touches window; load client-only to avoid hydration mismatch.
 const WalletMultiButton = dynamic(() => import("@solana/wallet-adapter-react-ui").then(m => m.WalletMultiButton), { ssr: false });
@@ -17,7 +18,7 @@ const VERDICT: Record<string, { label: string; color: string }> = {
 export default function Home() {
   const [scouts, setScouts] = useState<Scout[]>([]);
   const [open, setOpen] = useState<string | null>(null);
-  useEffect(() => { fetch("/api/scouts").then(r => r.json()).then(setScouts); }, []);
+  useEffect(() => { fetch("/api/scouts").then(r => r.json()).then((s: Scout[]) => setScouts(rankScouts(s))); }, []);
   return (
     <main style={{ maxWidth: 1000, margin: "0 auto", padding: 24 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -25,6 +26,7 @@ export default function Home() {
         <div style={{ display: "flex", gap: 16, alignItems: "center" }}><a href="/performance" style={{ color: "#58a6ff" }}>Track record</a><WalletMultiButton /></div>
       </div>
       <p style={{ opacity: 0.6, fontSize: 12 }}>Automated analysis, not financial advice. Micro-cap tokens are extremely risky — most go to zero. Never trade more than you can lose.</p>
+      {scouts.length > 0 && <p style={{ opacity: 0.6, fontSize: 12 }}>{RANK_EXPLAINER}.</p>}
       {scouts.length === 0 && <p>No scouts yet. Run <code>npm run scout</code>.</p>}
       <div style={{ display: "grid", gap: 12 }}>
         {scouts.map(s => {
@@ -35,7 +37,7 @@ export default function Home() {
                 <b>{s.pool.poolName}</b>
                 <span>
                   {v && <span style={{ color: v.color, fontWeight: 700, marginRight: 12, fontSize: 12 }}>{v.label}</span>}
-                  Opp <b style={{ color: "#3fb950" }}>{s.opportunity}</b> · Risk <b style={{ color: "#f85149" }}>{s.risk}</b>
+                  Score <b>{rankScore(s)}</b> · Opp <b style={{ color: "#3fb950" }}>{s.opportunity}</b> · Risk <b style={{ color: "#f85149" }}>{s.risk}</b>
                 </span>
               </div>
               <div style={{ opacity: 0.7, fontSize: 13, margin: "6px 0" }}>

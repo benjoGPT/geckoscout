@@ -81,6 +81,12 @@ export function score(pool: PoolSnapshot, info: TokenInfo | null): Scout {
 
 /** Risk-adjusted rank: high opportunity, penalise risk. */
 export const rankValue = (s: Scout) => s.opportunity - 0.6 * s.risk;
+/** Rounded rank score for display. Shown next to every scout so the ordering is explainable. */
+export const rankScore = (s: Scout) => Math.round(rankValue(s));
+export const RANK_EXPLAINER = "Ranked by risk-adjusted score = opportunity − 0.6 × risk";
+/** The ONE ordering used everywhere (web app, Telegram, pick logging): risk-adjusted score, ties broken by opportunity. */
+export const rankScouts = (scouts: Scout[]) =>
+  [...scouts].sort((a, b) => rankValue(b) - rankValue(a) || b.opportunity - a.opportunity);
 /** Obvious rug profile: live mint authority on a shallow pool. */
 export const isHardReject = (s: Scout) =>
   s.info?.mintAuthorityRenounced === false && s.pool.liquidityUsd < 100_000;

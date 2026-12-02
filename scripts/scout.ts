@@ -1,5 +1,5 @@
 import { discover, enrich } from "../lib/discovery";
-import { score, rankValue, isHardReject } from "../lib/scoring";
+import { score, rankScouts, isHardReject } from "../lib/scoring";
 import { generateReport } from "../lib/report";
 import { recordPicks } from "../lib/picks";
 import { store } from "../lib/store";
@@ -19,9 +19,8 @@ async function main() {
   const candidates = await discover();
   console.log(`${candidates.length} candidates passed filters; enriching top 25 by 24h volume…`);
   const top = candidates.sort((a, b) => b.volume.h24 - a.volume.h24).slice(0, 25);
-  const scouts: Scout[] = (await batched(top, 5, async p => score(p, await enrich(p.tokenAddress))))
-    .filter(s => !isHardReject(s))
-    .sort((a, b) => rankValue(b) - rankValue(a));
+  const scouts: Scout[] = rankScouts((await batched(top, 5, async p => score(p, await enrich(p.tokenAddress))))
+    .filter(s => !isHardReject(s)));
 
   scouts.forEach(s => { s.entryPriceUsd = s.pool.priceUsd; });
   if (process.env.ANTHROPIC_API_KEY) {
