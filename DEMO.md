@@ -126,7 +126,7 @@ Pick one: smarter scoring calibrated on the track record itself; holder-flow ana
 ## Submission checklist
 
 - [ ] Video uploaded (unlisted is usually fine; check the rules) and link added to the README (`<link>` placeholder)
-- [ ] Telegram bot handle added to the README (`<@bot>` placeholder)
+- [x] Telegram bot handle added to the README ([@GekoScoutBot](https://t.me/GekoScoutBot))
 - [ ] README screenshots: home page, a token page, `/performance` (`<screenshots>` placeholder)
 - [ ] https://geckoscout.xyz in the submission form
 - [x] Repo public, MIT licensed, secrets scan clean (2 Dec)
