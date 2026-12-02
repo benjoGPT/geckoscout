@@ -1,9 +1,19 @@
 name: GeckoScout agent
 
+# Cadence and cost knobs live in repo variables (Settings → Secrets and variables → Actions → Variables),
+# so changing them needs no code edit:
+#   SCOUT_EVERY_HOURS  default 3   scout runs at :17 on UTC hours divisible by this (1, 2, 3, 4, 6, 8, 12 or 24)
+#   TRACK_EVERY_HOURS  default 1   track runs at :47 on UTC hours divisible by this (biggest CoinGecko cost lever)
+#   CLAUDE_MODEL       default claude-opus-5-5   (claude-sonnet-5-5 / claude-haiku-5-5 are cheaper)
+#   REPORT_EFFORT      default medium            (low | medium | high)
+#   REPORT_TOP_N       default 8                 reports per scout run; 0 = no Claude calls
+#   SITE_URL           default https://geckoscout.xyz
+# Both crons fire hourly; the first step skips the run in ~5s when it isn't this job's hour.
+# GitHub can delay scheduled runs; a delay that crosses the hour can skip/shift one run when the interval is > 1.
 on:
   schedule:
-    - cron: "17 */3 * * *"   # scout: every 3h (UTC). GitHub may delay scheduled runs by several minutes.
-    - cron: "47 * * * *"     # track: hourly
+    - cron: "17 * * * *"   # scout candidate
+    - cron: "47 * * * *"   # track candidate
   workflow_dispatch:
     inputs:
       job:
@@ -32,19 +42,42 @@ jobs:
       SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-      SITE_URL: ${{ vars.SITE_URL }}           # optional repo variable; empty = https://geckoscout.xyz
+      SITE_URL: ${{ vars.SITE_URL }}
+      CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+      REPORT_EFFORT: ${{ vars.REPORT_EFFORT }}
+      REPORT_TOP_N: ${{ vars.REPORT_TOP_N }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Decide which job runs this hour
+        id: plan
+        env:
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+          DISPATCH_JOB: ${{ inputs.job }}
+          SCOUT_EVERY: ${{ vars.SCOUT_EVERY_HOURS || '3' }}
+          TRACK_EVERY: ${{ vars.TRACK_EVERY_HOURS || '1' }}
+        run: |
+          H=$((10#$(date -u +%H)))
+          job=none
+          if [ -n "$DISPATCH_JOB" ]; then job="$DISPATCH_JOB"
+          elif [ "$EVENT_SCHEDULE" = "17 * * * *" ] && [ $((H % SCOUT_EVERY)) -eq 0 ]; then job=scout
+          elif [ "$EVENT_SCHEDULE" = "47 * * * *" ] && [ $((H % TRACK_EVERY)) -eq 0 ]; then job=track
+          fi
+          echo "UTC hour $H, scout every ${SCOUT_EVERY}h, track every ${TRACK_EVERY}h -> $job"
+          echo "job=$job" >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.job != 'none'
+        uses: actions/checkout@v7
+      - if: steps.plan.outputs.job != 'none'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - if: steps.plan.outputs.job != 'none'
+        run: npm ci
       - name: Refuse to run without a database (would write to a throwaway runner disk)
+        if: steps.plan.outputs.job != 'none'
         run: test -n "$SUPABASE_URL" && test -n "$SUPABASE_SECRET_KEY"
       - name: Scout
-        if: github.event.schedule == '17 */3 * * *' || inputs.job == 'scout'
+        if: steps.plan.outputs.job == 'scout'
         run: npm run scout
       - name: Track
-        if: github.event.schedule == '47 * * * *' || inputs.job == 'track'
+        if: steps.plan.outputs.job == 'track'
         run: npm run track

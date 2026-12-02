@@ -4,7 +4,21 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { Scout, ScoutReport } from "./types";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY
-const MODEL = "claude-opus-5-5";
+// Cost controls: change via env (GitHub repo variables), no code edit needed.
+export const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+type Effort = (typeof EFFORTS)[number];
+const EFFORT: Effort = (EFFORTS as readonly string[]).includes(process.env.REPORT_EFFORT ?? "") ? (process.env.REPORT_EFFORT as Effort) : "medium";
+// $ per million tokens [input, output], used only for the per-run cost log (cache reads ~0.1x input, writes 1.25x).
+const PRICES: Record<string, [number, number]> = {
+  "claude-opus-5-5": [4, 20], "claude-sonnet-5-5": [2, 10], "claude-haiku-5-5": [0.1, 0.5],
+};
+export const usage = { reports: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+export function usageSummary(): string {
+  const [pi, po] = PRICES[MODEL] ?? [NaN, NaN];
+  const usd = (usage.input * pi + usage.cacheWrite * pi * 1.25 + usage.cacheRead * pi * 0.1 + usage.output * po) / 1e6;
+  return `${MODEL} @ ${EFFORT}: ${usage.reports} reports, input ${usage.input + usage.cacheRead + usage.cacheWrite} (cached ${usage.cacheRead}) / output ${usage.output} tokens, ~$${isNaN(usd) ? "?" : usd.toFixed(3)}`;
+}
 
 const ReportSchema = z.object({
   headline: z.string().describe("One punchy line, max 12 words"),
@@ -50,9 +64,12 @@ export async function generateReport(s: Scout): Promise<ScoutReport | null> {
       model: MODEL,
       max_tokens: 4000,
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-      output_config: { effort: "medium", format: zodOutputFormat(ReportSchema) },
+      output_config: { effort: EFFORT, format: zodOutputFormat(ReportSchema) },
       messages: [{ role: "user", content: render(s) }],
     });
+    const u = res.usage;
+    usage.reports++; usage.input += u.input_tokens; usage.output += u.output_tokens;
+    usage.cacheRead += u.cache_read_input_tokens ?? 0; usage.cacheWrite += u.cache_creation_input_tokens ?? 0;
     if (res.stop_reason === "refusal" || !res.parsed_output) return null;
     return { ...res.parsed_output, model: MODEL };
   } catch (e) {

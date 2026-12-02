@@ -1,6 +1,6 @@
 import { discover, enrich } from "../lib/discovery";
 import { score, rankScouts, isHardReject } from "../lib/scoring";
-import { generateReport } from "../lib/report";
+import { generateReport, usageSummary } from "../lib/report";
 import { recordPicks } from "../lib/picks";
 import { store } from "../lib/store";
 import { send, shouldAlert, formatPickAlert, MAX_ALERTS_PER_RUN, sleep } from "../lib/telegram";
@@ -24,9 +24,11 @@ async function main() {
 
   scouts.forEach(s => { s.entryPriceUsd = s.pool.priceUsd; });
   if (process.env.ANTHROPIC_API_KEY) {
-    const REPORT_TOP_N = 8; // reports cost real money; only write them for the best picks
+    // Reports cost real money; only write them for the best picks. REPORT_TOP_N=0 skips Claude entirely.
+    const REPORT_TOP_N = Math.max(0, Math.min(25, Number(process.env.REPORT_TOP_N || 8)));
     console.log(`Writing Claude reports for top ${REPORT_TOP_N}…`);
     const reports = await batched(scouts.slice(0, REPORT_TOP_N), 3, generateReport);
+    console.log(`Claude usage: ${usageSummary()}`);
     reports.forEach((r, i) => { scouts[i].report = r; });
   } else console.warn("ANTHROPIC_API_KEY not set — skipping reports");
 

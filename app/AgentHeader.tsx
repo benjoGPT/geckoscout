@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 
 interface Status { lastScoutAt: string | null; scoutsInRun: number; picksTotal: number; picksMatured: number }
-const SCOUT_EVERY_H = 3;
+// Keep in sync with the SCOUT_EVERY_HOURS repo variable (set NEXT_PUBLIC_SCOUT_EVERY_HOURS in Vercel).
+const SCOUT_EVERY_H = Number(process.env.NEXT_PUBLIC_SCOUT_EVERY_HOURS || 3);
 const BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME?.replace(/^@/, "");
 const REPO = "https://github.com/benjoGPT/geckoscout";
 
