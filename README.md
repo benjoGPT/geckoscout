@@ -1,13 +1,28 @@
 # 🦎 GeckoScout
 
-**An autonomous AI scout for long-tail Solana tokens.** Every few hours it pulls new and trending pools from the CoinGecko onchain API, scores each token on opportunity *and* risk, has Claude write a plain-English scout report, and logs every pick so its track record is public. Users can act on a scout with a small, capped Jupiter swap from their own wallet, and get Telegram alerts when something clears the bar or a past pick turns into a rug.
+[![Agent schedule](https://github.com/benjoGPT/geckoscout/actions/workflows/agent.yml/badge.svg)](https://github.com/benjoGPT/geckoscout/actions/workflows/agent.yml?query=event%3Aschedule)
+[![Tests](https://github.com/benjoGPT/geckoscout/actions/workflows/test.yml/badge.svg)](https://github.com/benjoGPT/geckoscout/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**An autonomous AI scout for long-tail Solana tokens that keeps a public, honest record of its own calls.** Every few hours it pulls new and trending pools from the CoinGecko onchain API, scores each token on opportunity *and* risk, has Claude write a plain-English scout report, and logs every pick, including the ones it says to avoid, so anyone can check whether it's any good. Users can act on a scout with a small, capped Jupiter swap from their own wallet, and get Telegram alerts when something clears the bar or a past pick turns into a rug.
 
 > Built for the Long Tail Solana hackathon (CoinGecko API × Superteam). Tracks: **AI Agents**, Trading, Analytics.
 
-**Live app:** [geckoscout.xyz](https://geckoscout.xyz) · **Track record:** [geckoscout.xyz/performance](https://geckoscout.xyz/performance) · **Demo video:** `<link>`
+**Live app:** [geckoscout.xyz](https://geckoscout.xyz) · **Track record:** [geckoscout.xyz/performance](https://geckoscout.xyz/performance) · **Telegram:** `<@bot>` · **Demo video:** `<link>`
 
 <!-- Screenshots: home page, a scout report, /performance -->
 `<screenshots>`
+
+## Try it in 2 minutes
+
+1. **[geckoscout.xyz](https://geckoscout.xyz)**: the latest scout run, ranked by risk-adjusted score, each with Claude's report. The header shows when the agent last ran.
+2. **Click any token** for its full report, its pick history and a swap preview. No wallet is needed to preview; the preview checks the Jupiter fill against CoinGecko's *live* pool price.
+3. **[/performance](https://geckoscout.xyz/performance)**: every pick since launch, scored against simply holding SOL, split by Claude's verdict. Picks count once they're 24h old.
+4. **Telegram:** message the bot `/top`, `/token SYMBOL` or `/track`. Read-only commands are open to everyone.
+5. **Check it's really autonomous:** the [scheduled runs](https://github.com/benjoGPT/geckoscout/actions/workflows/agent.yml?query=event%3Aschedule) on GitHub Actions. Nobody presses a button.
+6. **Check the maths:** `npm test` runs the unit tests for the track-record rules, ranking and swap safety checks (no keys needed).
+
+**Track-record status:** the agent started logging picks on 2 Dec 2026. Until there are a few days of matured picks, treat the numbers as anecdotes; the page labels small samples.
 
 ---
 
@@ -20,7 +35,7 @@ Thousands of new Solana pools launch every day. A few become real projects; most
 1. **Discovers.** Merges four CoinGecko feeds (trending 1h, trending 24h, new pools, top volume), dedupes by token, and filters for minimum liquidity, volume, unique buyers and age.
 2. **Scores.** Six sub-scores (liquidity, activity, momentum, holder distribution, legitimacy, age) roll up into two separate numbers: **Opportunity** and **Risk**. Keeping them separate is deliberate: a token can be both interesting and dangerous, and the UI should say so instead of hiding it in one number.
 3. **Explains.** Claude turns the metrics into a short scout report: headline, why it's interesting, key risks, and a verdict of `avoid`, `watchlist` or `small_allocation`.
-4. **Acts.** Users preview and execute a USDC→token swap through Jupiter, signed in their own wallet.
+4. **Acts.** Users preview and execute a USDC→token swap through Jupiter, signed in their own wallet. Before the wallet opens, the transaction is simulated and checked; anything that would fail is explained in plain English instead.
 5. **Keeps score.** Every pick, including the ones Claude said to avoid, is logged at scout time and re-priced hourly. The `/performance` page shows median return, return vs. simply holding SOL, win rate, rug rate, and whether Claude's verdicts actually separate winners from losers.
 6. **Alerts.** Telegram messages for new high-conviction picks, and a warning when an alerted pick dies.
 
@@ -53,6 +68,7 @@ flowchart LR
 | `lib/store.ts` | Supabase storage (local JSON fallback) |
 | `scripts/` | `scout`, `track`, `bot`, `webhook` entry points |
 | `.github/workflows/agent.yml` | The schedule that makes it autonomous |
+| `tests/` | Unit tests (`npm test`), run in CI on every push |
 
 ## How it uses the CoinGecko API
 
@@ -64,7 +80,7 @@ All onchain endpoints are under `/onchain/networks/solana/`.
 | `new_pools` | Discovery: fresh launches |
 | `pools?sort=h24_volume_usd_desc` | Discovery: where the volume is |
 | `tokens/{mint}/info` | Holders, top-10 concentration, GeckoTerminal score, socials, mint/freeze authority |
-| `pools/multi/{addresses}` | Re-pricing up to 30 picks per call |
+| `pools/multi/{addresses}` | Re-pricing up to 30 picks per call; live price check in swap previews |
 | `pools/{pool}/ohlcv/hour` | Backfilling each pick's price path (checkpoints, peak, drawdown) |
 | `/coins/solana/market_chart` | SOL benchmark for every pick's holding window |
 
@@ -85,7 +101,7 @@ Using hourly candles for tracking means the tracker doesn't have to run at exact
 - Picks younger than 24h don't count toward headline stats, and small samples are labelled as such.
 - Returns are paper returns at pool price; real fills would be worse, and the page says so.
 
-**Non-custodial and capped.** The server builds an unsigned transaction; the user's wallet signs it. Swaps are capped at $25 and refused above 3% price impact. The server re-quotes rather than trusting a quote from the browser.
+**Non-custodial and capped.** The server builds an unsigned transaction; the user's wallet signs it. Swaps are capped at $25 and refused above 3% price impact. The server re-quotes rather than trusting a quote from the browser. Before the wallet is asked to sign, the server checks the transaction has exactly one signer (the user) and an explicit compute-unit limit, and simulates it; if anything would fail, the user gets the reason and the wallet never opens. The preview's "price above pool price" warning uses CoinGecko's live price, never a stored or browser-supplied one.
 
 ## Limitations (read before trusting any number)
 
