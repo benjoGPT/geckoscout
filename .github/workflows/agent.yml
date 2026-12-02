@@ -1,0 +1,49 @@
+name: GeckoScout agent
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"   # scout: every 3h (UTC). GitHub may delay scheduled runs by several minutes.
+    - cron: "47 * * * *"     # track: hourly
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Which job to run
+        type: choice
+        options: [scout, track]
+        default: scout
+
+# Never let scout and track run at the same time.
+concurrency:
+  group: geckoscout-agent
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+      COINGECKO_BASE_URL: https://pro-api.coingecko.com/api/v3
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Refuse to run without a database (would write to a throwaway runner disk)
+        run: test -n "$SUPABASE_URL" && test -n "$SUPABASE_SECRET_KEY"
+      - name: Scout
+        if: github.event.schedule == '17 */3 * * *' || inputs.job == 'scout'
+        run: npm run scout
+      - name: Track
+        if: github.event.schedule == '47 * * * *' || inputs.job == 'track'
+        run: npm run track

@@ -1,0 +1,57 @@
+import { discover, enrich } from "../lib/discovery";
+import { score, rankValue, isHardReject } from "../lib/scoring";
+import { generateReport } from "../lib/report";
+import { recordPicks } from "../lib/picks";
+import { store } from "../lib/store";
+import { send, shouldAlert, formatPickAlert, MAX_ALERTS_PER_RUN, sleep } from "../lib/telegram";
+import type { Scout } from "../lib/types";
+
+// Run `fn` over items in small concurrent batches to stay inside rate limits.
+async function batched<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) out.push(...await Promise.all(items.slice(i, i + size).map(fn)));
+  return out;
+}
+
+async function main() {
+  if (!process.env.COINGECKO_API_KEY) throw new Error("Set COINGECKO_API_KEY (see .env.example)");
+  console.log("Discovering…");
+  const candidates = await discover();
+  console.log(`${candidates.length} candidates passed filters; enriching top 25 by 24h volume…`);
+  const top = candidates.sort((a, b) => b.volume.h24 - a.volume.h24).slice(0, 25);
+  const scouts: Scout[] = (await batched(top, 5, async p => score(p, await enrich(p.tokenAddress))))
+    .filter(s => !isHardReject(s))
+    .sort((a, b) => rankValue(b) - rankValue(a));
+
+  scouts.forEach(s => { s.entryPriceUsd = s.pool.priceUsd; });
+  if (process.env.ANTHROPIC_API_KEY) {
+    const REPORT_TOP_N = 8; // reports cost real money; only write them for the best picks
+    console.log(`Writing Claude reports for top ${REPORT_TOP_N}…`);
+    const reports = await batched(scouts.slice(0, REPORT_TOP_N), 3, generateReport);
+    reports.forEach((r, i) => { scouts[i].report = r; });
+  } else console.warn("ANTHROPIC_API_KEY not set — skipping reports");
+
+  const db = store();
+  await db.saveScouts(scouts);
+  // Log the top 10 as tracked picks (incl. any "avoid" verdicts — rejects must be tracked too, or we can't tell if scoring has signal).
+  const { picks, added } = recordPicks(scouts.slice(0, 10), await db.loadPicks());
+  await db.upsertPicks(added);            // persist BEFORE alerting, so a crash can't leave an alerted-but-unlogged pick
+
+  // Telegram: alert only on NEWLY logged picks that clear the bar, capped per run. A token is only logged
+  // once per DEDUPE_DAYS, so a re-run can't alert twice for the same idea.
+  const alerted = [];
+  for (const pk of added) {
+    const sc = scouts.find(x => x.pool.tokenAddress === pk.tokenAddress);
+    if (!sc || !shouldAlert(sc) || alerted.length >= MAX_ALERTS_PER_RUN) continue;
+    if (await send(formatPickAlert(sc))) { pk.alertedAt = new Date().toISOString(); alerted.push(pk); }
+    await sleep(1100);                    // Telegram: ~1 msg/sec per chat
+  }
+  if (alerted.length) await db.upsertPicks(alerted);
+  console.log(`[${db.kind}] Logged ${added.length} new picks (${picks.length} total), sent ${alerted.length} alerts.`);
+  console.table(scouts.slice(0, 10).map(s => ({
+    token: s.pool.tokenSymbol, opp: s.opportunity, risk: s.risk,
+    liq: `$${Math.round(s.pool.liquidityUsd / 1000)}k`, vol24: `$${Math.round(s.pool.volume.h24 / 1000)}k`,
+    age: s.pool.ageHours ? `${(s.pool.ageHours / 24).toFixed(1)}d` : "?", flags: s.flags.length,
+  })));
+}
+main().catch(e => { console.error(e); process.exit(1); });
