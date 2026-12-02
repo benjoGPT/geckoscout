@@ -2,7 +2,7 @@
 // Pure (no I/O) so it's tested directly. Uses pool data only, which comes 30 tokens per API call.
 import type { PoolSnapshot, Watch } from "./types";
 import { checkThesis, type ThesisStatus } from "./thesis";
-import { esc } from "./telegram";
+import { esc, usd, pct, lines, GAP } from "./tgfmt";
 import { tokenUrl } from "./config";
 
 export const WATCH = {
@@ -15,8 +15,7 @@ export const WATCH = {
 
 const RANK: Record<ThesisStatus, number> = { holding: 0, weakening: 1, broken: 2 };
 export const STATUS_LABEL: Record<ThesisStatus, string> = { holding: "Holding up", weakening: "Weakening", broken: "Broken" };
-const pct = (x: number) => `${x >= 0 ? "+" : "-"}${Math.abs(x).toFixed(Math.abs(x) < 10 ? 1 : 0)}%`;
-const usd = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1e3)}K`);
+const STATUS_PHRASE: Record<ThesisStatus, string> = { holding: "is holding up", weakening: "is weakening", broken: "has broken" };
 const change = (now: number, then: number) => (then > 0 ? ((now - then) / then) * 100 : 0);
 
 /** Thesis status of a watched token right now, measured against the market when the chat started watching. */
@@ -48,18 +47,19 @@ export function evaluateWatch(w: Watch, pool: PoolSnapshot | null, at = new Date
   next.lastAlertAt = at.toISOString();
 
   const head = worse ? (t.status === "broken" ? "🚨" : "⚠️") : recovered ? "✅" : move > 0 ? "📈" : "📉";
+  const sym = `<b>${esc(w.symbol)}</b>`;
   const title = worse || recovered
-    ? `${STATUS_LABEL[t.status]} (was ${STATUS_LABEL[w.lastStatus].toLowerCase()})`
-    : `${move > 0 ? "up" : "down"} ${pct(move).slice(1)} since your last update`;
+    ? `${sym} ${STATUS_PHRASE[t.status]}${recovered ? " again" : ""} <i>(was ${STATUS_LABEL[w.lastStatus].toLowerCase()})</i>`
+    : `${sym} is ${move > 0 ? "up" : "down"} ${pct(move).slice(1)} since your last update`;
   const notes = worse ? t.notes.filter(n => n.tone !== "good").slice(0, 3).map(n => `• ${esc(n.text.replace("since the scout", "since you started watching"))}`) : [];
   return {
     next,
-    message: [
-      `${head} <b>${esc(w.symbol)}</b> · ${title}`,
+    message: lines(
+      `${head} ${title}`,
       ...notes,
-      `Price ${pct(change(pool.priceUsd, w.basePriceUsd))} since you started watching · Liquidity ${usd(w.baseLiquidityUsd)} → ${usd(pool.liquidityUsd)}`,
-      `<a href="${tokenUrl(w.tokenAddress)}">Live check →</a> · <code>/unwatch ${esc(w.symbol)}</code>`,
-      "<i>Not financial advice.</i>",
-    ].join("\n"),
+      GAP,
+      `Since you started watching: price ${pct(change(pool.priceUsd, w.basePriceUsd))} · liquidity ${usd(w.baseLiquidityUsd)} → ${usd(pool.liquidityUsd)}`,
+      `<a href="${tokenUrl(w.tokenAddress)}">Live check →</a> · stop with <code>/unwatch ${esc(w.symbol)}</code>`,
+    ),
   };
 }

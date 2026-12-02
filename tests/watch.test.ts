@@ -26,7 +26,7 @@ test("quiet when nothing material changed, and when live data is missing", () =>
 
 test("liquidity draining is reported once, with the status moving to weakening", () => {
   const r = evaluateWatch(w0, pool(1, 70_000), at(1));
-  assert.match(r.message!, /Weakening \(was holding up\)/);
+  assert.match(r.message!, /is weakening <i>\(was holding up\)/);
   assert.match(r.message!, /A&lt;b&gt;/, "symbol is HTML-escaped");
   assert.equal(r.next.lastStatus, "weakening");
   assert.equal(evaluateWatch(r.next, pool(1, 70_000), at(2)).message, null, "same state next hour stays quiet");
@@ -35,10 +35,10 @@ test("liquidity draining is reported once, with the status moving to weakening",
 test("breaking skips the cooldown; recovering waits for it", () => {
   const weak = evaluateWatch(w0, pool(1, 70_000), at(1)).next;
   const broke = evaluateWatch(weak, pool(1, 40_000), at(2));
-  assert.match(broke.message!, /Broken/);
+  assert.match(broke.message!, /has broken/);
   assert.equal(evaluateWatch(broke.next, pool(1, 100_000), at(3)).message, null, "inside cooldown");
   const back = evaluateWatch(broke.next, pool(1, 100_000), at(2 + WATCH.cooldownH));
-  assert.match(back.message!, /Holding up \(was broken\)/);
+  assert.match(back.message!, /is holding up again <i>\(was broken\)/);
 });
 
 test("price moves are measured from the last message, so they don't repeat", () => {

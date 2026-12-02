@@ -15,8 +15,18 @@ async function batched<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>)
   return out;
 }
 
+// Two schedulers can start the same slot (GitHub's own cron and the cron-job.org fallback). On GitHub Actions,
+// skip if a scout run finished within the last 40 minutes, so a slot never costs two rounds of Claude reports.
+// Set SCOUT_FORCE=1 to run anyway.
+const DUPLICATE_WINDOW_MIN = 40;
+
 async function main() {
   if (!process.env.COINGECKO_API_KEY) throw new Error("Set COINGECKO_API_KEY (see .env.example)");
+  if (process.env.GITHUB_ACTIONS === "true" && process.env.SCOUT_FORCE !== "1") {
+    const last = (await store().latestRun()).createdAt;
+    const mins = last ? (Date.now() - Date.parse(last)) / 60000 : Infinity;
+    if (mins < DUPLICATE_WINDOW_MIN) { console.log(`Last scout run was ${Math.round(mins)} min ago; skipping this one as a duplicate.`); return; }
+  }
   console.log("Discovering…");
   const candidates = await discover();
   console.log(`${candidates.length} candidates passed filters; enriching top 25 by 24h volume…`);
