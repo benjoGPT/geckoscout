@@ -115,6 +115,10 @@ Without Supabase variables, data is stored in `data/*.json`. Without Telegram va
 - All cost knobs are GitHub repo variables, so changing them needs no code edit: `SCOUT_EVERY_HOURS`, `TRACK_EVERY_HOURS`, `CLAUDE_MODEL`, `REPORT_EFFORT`, `REPORT_TOP_N` (see the top of `.github/workflows/agent.yml`). If you change `SCOUT_EVERY_HOURS`, set `NEXT_PUBLIC_SCOUT_EVERY_HOURS` in Vercel too so the home page heartbeat matches.
 - Supabase, Vercel, GitHub Actions, Telegram and Jupiter's lite API: free tiers.
 
+## License
+
+[MIT](LICENSE)
+
 ## Disclaimer
 
 GeckoScout is an experimental research tool built for a hackathon. Nothing it produces is financial advice. Micro-cap tokens are extremely risky and most lose most of their value. Never trade more than you can afford to lose.

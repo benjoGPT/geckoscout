@@ -1,5 +1,6 @@
 {
   "name": "geckoscout",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "dev": "next dev",
