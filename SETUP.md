@@ -22,7 +22,7 @@ Never paste a secret key into chat, a commit, or a screenshot. Keys go in `.env`
 3. **Project Settings → API**: copy the **Project URL** → `SUPABASE_URL`, and the **secret** key (`sb_secret_…`, or the legacy `service_role` key) → `SUPABASE_SECRET_KEY`.
    ⚠️ Not the publishable/anon key. The secret key bypasses security, so it must never appear in browser code or a `NEXT_PUBLIC_` variable.
 
-✅ **Check:** Table Editor shows two empty tables, `scout_runs` and `picks`.
+✅ **Check:** Table Editor shows three empty tables: `scout_runs`, `picks` and `watches` (the Telegram `/watch` list). Already set up before `watches` existed? Run just the `watches` block at the bottom of `supabase/schema.sql`; until then `/watch` replies that it isn't switched on yet, and everything else works.
 
 ## 3. First local run (≈10 min)
 
