@@ -108,7 +108,7 @@ export default function TokenPage() {
         <div style={card}>
           <b>Trade</b>
           <p style={{ fontSize: 12, opacity: 0.6, margin: "4px 0 0" }}>Live Jupiter quote. Capped at $25 and 3% price impact. Your wallet signs; GeckoScout never holds funds.</p>
-          <SwapPanel mint={mint} symbol={symbol} refPrice={fresh ? s?.pool.priceUsd : undefined} />
+          <SwapPanel mint={mint} symbol={symbol} pool={s?.pool.poolAddress} />
         </div>
       )}
       <p style={{ opacity: 0.5, fontSize: 12, marginTop: 16 }}>Automated analysis, not financial advice. Micro-cap tokens are extremely risky; most go to zero.</p>

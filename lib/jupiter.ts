@@ -23,6 +23,7 @@ export interface SwapPreview {
   mint: string; inUsd: number; inAmountUsdc: string; outAmount: string; outAmountUi: number; decimals: number;
   priceImpactPct: number; slippageBps: number; minOutUi: number;
   route: string[]; effectivePriceUsd: number; warnings: string[];
+  refPriceUsd?: number | null;     // live CoinGecko pool price the warning compared against (null = unavailable)
   quote: unknown;      // raw quote, echoed back to /api/swap
 }
 
@@ -41,12 +42,12 @@ export async function previewBuy(mint: string, usd: number, referencePriceUsd?: 
   const eff = outUi > 0 ? usd / outUi : 0;
   const warnings: string[] = [];
   if (impact > 1) warnings.push(`Price impact ${impact.toFixed(2)}% — thin liquidity`);
-  if (referencePriceUsd && eff > referencePriceUsd * 1.05) warnings.push(`Effective price ${((eff / referencePriceUsd - 1) * 100).toFixed(1)}% above CoinGecko pool price`);
+  if (referencePriceUsd && eff > referencePriceUsd * 1.05) warnings.push(`Effective price ${((eff / referencePriceUsd - 1) * 100).toFixed(1)}% above the live CoinGecko pool price`);
   return {
     mint, inUsd: usd, inAmountUsdc: q.inAmount, outAmount: q.outAmount, outAmountUi: outUi, decimals,
     priceImpactPct: impact, slippageBps, minOutUi: Number(q.otherAmountThreshold) / 10 ** decimals,
     route: (q.routePlan ?? []).map((r: any) => r.swapInfo?.label).filter(Boolean),
-    effectivePriceUsd: eff, warnings, quote: q,
+    effectivePriceUsd: eff, warnings, refPriceUsd: referencePriceUsd ?? null, quote: q,
   };
 }
 

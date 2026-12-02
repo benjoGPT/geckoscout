@@ -37,3 +37,20 @@ export const solMarketChart = (days: number) =>
 export const poolTrades = (pool: string) => cg(`${n}/pools/${pool}/trades`);
 // Analyst+ : top holders / holders chart — verify availability on your key.
 export const topHolders = (mint: string) => cg(`${n}/tokens/${mint}/top_holders`, { holders: 20 });
+
+// Live USD price of `mint` in `pool`, for the swap preview's sanity check. Cached 60s per pool so the public
+// preview button can't burn API credits; at most one retry so a slow API doesn't stall the preview.
+const livePriceCache = new Map<string, { at: number; price: number | null }>();
+export async function livePoolPrice(pool: string, mint: string): Promise<number | null> {
+  const hit = livePriceCache.get(pool);
+  if (hit && Date.now() - hit.at < 60_000) return hit.price;
+  const res: any = await cg(`${n}/pools/multi/${pool}`, {}, 3);
+  const d = res.data?.[0], a = d?.attributes ?? {}, rel = d?.relationships ?? {};
+  // Make sure the pool actually trades this mint, and pick the matching side's price.
+  const id = `${NETWORK}_${mint}`;
+  const raw = rel.base_token?.data?.id === id ? a.base_token_price_usd : rel.quote_token?.data?.id === id ? a.quote_token_price_usd : null;
+  const price = raw != null && Number(raw) > 0 ? Number(raw) : null;
+  if (livePriceCache.size > 500) livePriceCache.clear();
+  livePriceCache.set(pool, { at: Date.now(), price });
+  return price;
+}

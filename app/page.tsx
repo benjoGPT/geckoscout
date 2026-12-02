@@ -64,7 +64,7 @@ export default function Home() {
                 style={{ marginTop: 8, background: "none", color: "#58a6ff", border: 0, cursor: "pointer", padding: 0 }}>
                 {open === s.pool.poolAddress ? "Hide trade" : "Trade…"}
               </button>
-              {open === s.pool.poolAddress && <SwapPanel mint={s.pool.tokenAddress} symbol={s.pool.tokenSymbol} refPrice={s.pool.priceUsd} />}
+              {open === s.pool.poolAddress && <SwapPanel mint={s.pool.tokenAddress} symbol={s.pool.tokenSymbol} pool={s.pool.poolAddress} />}
             </div>
           );
         })}

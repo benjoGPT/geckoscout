@@ -3,9 +3,10 @@ import { useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { VersionedTransaction } from "@solana/web3.js";
 
-interface Preview { outAmountUi: number; minOutUi: number; priceImpactPct: number; route: string[]; effectivePriceUsd: number; warnings: string[]; slippageBps: number }
+interface Preview { outAmountUi: number; minOutUi: number; priceImpactPct: number; route: string[]; effectivePriceUsd: number; warnings: string[]; slippageBps: number; refPriceUsd?: number | null }
 
-export default function SwapPanel({ mint, symbol, refPrice }: { mint: string; symbol: string; refPrice?: number }) {
+// `pool`: the scouted pool address. The server fetches its live CoinGecko price at preview time for the price sanity check.
+export default function SwapPanel({ mint, symbol, pool }: { mint: string; symbol: string; pool?: string }) {
   const { connection } = useConnection();
   const { publicKey, signTransaction } = useWallet();
   const [usd, setUsd] = useState(10);
@@ -15,7 +16,7 @@ export default function SwapPanel({ mint, symbol, refPrice }: { mint: string; sy
 
   async function doPreview() {
     setBusy(true); setStatus(""); setPreview(null);
-    const r = await fetch(`/api/preview?mint=${encodeURIComponent(mint)}&usd=${usd}${refPrice ? `&ref=${refPrice}` : ""}`);
+    const r = await fetch(`/api/preview?mint=${encodeURIComponent(mint)}&usd=${usd}${pool ? `&pool=${encodeURIComponent(pool)}` : ""}`);
     const j = await r.json();
     if (j.error) setStatus(j.error); else setPreview(j);
     setBusy(false);
@@ -60,6 +61,7 @@ export default function SwapPanel({ mint, symbol, refPrice }: { mint: string; sy
         <div style={{ marginTop: 8, lineHeight: 1.6 }}>
           You receive ≈ <b>{preview.outAmountUi.toLocaleString(undefined, { maximumFractionDigits: 4 })} {symbol}</b> (min {preview.minOutUi.toLocaleString(undefined, { maximumFractionDigits: 4 })} at {preview.slippageBps / 100}% slippage)<br />
           Price impact <b style={{ color: preview.priceImpactPct > 1 ? "#f85149" : "#3fb950" }}>{preview.priceImpactPct.toFixed(2)}%</b> · Route {preview.route.join(" → ") || "n/a"}<br />
+          {preview.refPriceUsd ? <>Your price ${preview.effectivePriceUsd.toPrecision(4)} vs live CoinGecko pool price ${preview.refPriceUsd.toPrecision(4)}<br /></> : null}
           {preview.warnings.map(w => <div key={w} style={{ color: "#d29922" }}>⚠ {w}</div>)}
           {publicKey
             ? <button style={{ ...btn, background: "#238636", marginTop: 6 }} disabled={busy} onClick={doSwap}>Confirm in wallet</button>
