@@ -5,20 +5,37 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import logo from "./logo.png";
-import logoLight from "./logo-light.png";
 import wordmark from "./wordmark.png";
-import wordmarkLight from "./wordmark-light.png";
 
 // Wallet button touches window; load client-only to avoid hydration mismatch.
 const WalletMultiButton = dynamic(() => import("@solana/wallet-adapter-react-ui").then(m => m.WalletMultiButton), { ssr: false });
 
-/** The gecko mark; the light-mode artwork swaps in on light backgrounds. */
+/** One original gecko mark for both themes; preserve the source pixels. */
 export function Logo({ size = 32, priority = false }: { size?: number; priority?: boolean }) {
+  return <Image src={logo} alt="" width={size} height={size} priority={priority} unoptimized />;
+}
+
+/** Both themes use the same 480 × 120 artwork, without retracing the lettering.
+ * Clip at the gaps between the mark and the two words; only the lettering changes tone.
+ */
+function BrandWordmark() {
   return (
-    <>
-      <Image src={logo} alt="" width={size} height={size} priority={priority} className="wm-dark" />
-      <Image src={logoLight} alt="" width={size} height={size} priority={priority} className="wm-light" />
-    </>
+    <svg className="wordmark" width="480" height="120" viewBox="0 0 480 120" role="img" aria-label="GeckoScout">
+      <defs>
+        <clipPath id="brand-mark-clip"><rect width="150" height="120" /></clipPath>
+        <clipPath id="brand-gecko-clip"><rect x="150" width="175" height="120" /></clipPath>
+        <clipPath id="brand-scout-clip"><rect x="325" width="155" height="120" /></clipPath>
+        <clipPath id="brand-text-clip"><rect x="150" width="330" height="120" /></clipPath>
+      </defs>
+      <image href={wordmark.src} width="480" height="120" clipPath="url(#brand-mark-clip)" />
+      <g className="wm-dark">
+        <image href={wordmark.src} width="480" height="120" clipPath="url(#brand-text-clip)" />
+      </g>
+      <g className="wm-light">
+        <image href={wordmark.src} width="480" height="120" clipPath="url(#brand-gecko-clip)" style={{ filter: "brightness(0.08)" }} />
+        <image href={wordmark.src} width="480" height="120" clipPath="url(#brand-scout-clip)" style={{ filter: "brightness(0.55)" }} />
+      </g>
+    </svg>
   );
 }
 
@@ -30,8 +47,7 @@ export function SiteHeader() {
       <div className="wrap bar">
         <div className="brand">
           <a href="/" aria-label="GeckoScout home">
-            <Image src={wordmark} alt="GeckoScout" className="wordmark wm-dark" priority />
-            <Image src={wordmarkLight} alt="GeckoScout" className="wordmark wm-light" priority />
+            <BrandWordmark />
           </a>
           <span className="credit">Built by <a href="https://benjobuilds.com" target="_blank" rel="noopener">@benjobuilds</a></span>
         </div>
