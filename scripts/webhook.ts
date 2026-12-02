@@ -13,5 +13,11 @@ async function main() {
   if (!SECRET || !/^[A-Za-z0-9_-]{16,256}$/.test(SECRET)) throw new Error("Set TELEGRAM_WEBHOOK_SECRET (16+ chars of A-Z a-z 0-9 _ -)");
   const url = arg.replace(/\/$/, "") + "/api/telegram";
   console.log(await api("setWebhook", { url, secret_token: SECRET, allowed_updates: ["message"], drop_pending_updates: true }));
+  console.log(await api("setMyCommands", { commands: [
+    { command: "top", description: "Best tokens from the latest scout run" },
+    { command: "token", description: "One token's scout report: /token SYMBOL" },
+    { command: "track", description: "How past picks performed" },
+    { command: "help", description: "What GeckoScout is" },
+  ] }));
 }
 main().catch(e => { console.error(e.message); process.exit(1); });
