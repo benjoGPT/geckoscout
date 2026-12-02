@@ -1,10 +1,24 @@
+import type { Metadata } from "next";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 import Providers from "./providers";
-export const metadata = { title: "GeckoScout" };
+import { SiteHeader } from "./ui";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: { default: "GeckoScout · long-tail Solana radar", template: "%s · GeckoScout" },
+  description: "An autonomous AI agent that scouts long-tail Solana tokens, explains them in plain English, and keeps a public track record.",
+};
+export const viewport = { themeColor: "#0b0f14" };
+
 export default function Root({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body style={{ margin: 0, background: "#0b0f14", color: "#e6edf3", fontFamily: "system-ui" }}>
-        <Providers>{children}</Providers>
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+      <body>
+        <Providers>
+          <SiteHeader />
+          {children}
+        </Providers>
       </body>
     </html>
   );

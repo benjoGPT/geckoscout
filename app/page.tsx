@@ -1,74 +1,65 @@
 "use client";
 import { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
 import type { Scout } from "@/lib/types";
 import SwapPanel from "./SwapPanel";
 import AgentHeader from "./AgentHeader";
+import { ScoreMeters, VerdictBadge, usd, pct, tone } from "./ui";
 import { rankScouts, rankScore, RANK_EXPLAINER } from "@/lib/scoring";
 
-// Wallet button touches window; load client-only to avoid hydration mismatch.
-const WalletMultiButton = dynamic(() => import("@solana/wallet-adapter-react-ui").then(m => m.WalletMultiButton), { ssr: false });
-
-const fmt = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n / 1e3)}k`);
-const VERDICT: Record<string, { label: string; color: string }> = {
-  avoid: { label: "AVOID", color: "#f85149" },
-  watchlist: { label: "WATCHLIST", color: "#d29922" },
-  small_allocation: { label: "SMALL ALLOCATION", color: "#3fb950" },
-};
-
 export default function Home() {
-  const [scouts, setScouts] = useState<Scout[]>([]);
+  const [scouts, setScouts] = useState<Scout[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  useEffect(() => { fetch("/api/scouts").then(r => r.json()).then((s: Scout[]) => setScouts(rankScouts(s))); }, []);
+  useEffect(() => {
+    fetch("/api/scouts").then(r => r.json()).then((s: Scout[]) => setScouts(rankScouts(s))).catch(() => setScouts([]));
+  }, []);
   return (
-    <main style={{ maxWidth: 1000, margin: "0 auto", padding: 24 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-        <h1 style={{ margin: "8px 0" }}>GeckoScout <small style={{ opacity: 0.5, fontSize: 14, whiteSpace: "nowrap" }}>long-tail Solana radar</small></h1>
-        <WalletMultiButton />
-      </div>
+    <main className="wrap">
       <AgentHeader />
-      <h2 style={{ fontSize: 18, margin: "8px 0 4px" }}>Latest scouts</h2>
-      {scouts.length > 0 && <p style={{ opacity: 0.6, fontSize: 12, margin: "0 0 4px" }}>{RANK_EXPLAINER}. Click a token for its full report and pick history.</p>}
-      <p style={{ opacity: 0.6, fontSize: 12, marginTop: 0 }}>Automated analysis, not financial advice. Micro-cap tokens are extremely risky — most go to zero. Never trade more than you can lose.</p>
-      {scouts.length === 0 && <p>No scouts yet.</p>}
-      <div style={{ display: "grid", gap: 12 }}>
-        {scouts.map(s => {
-          const r = s.report, v = r ? VERDICT[r.verdict] : null;
+      <h2>Latest scouts</h2>
+      <p className="muted tiny">{RANK_EXPLAINER}. Tap a card for the full Claude report and pick history.</p>
+      {scouts == null && <p className="muted">Loading scouts…</p>}
+      {scouts?.length === 0 && <p className="muted">No scouts yet.</p>}
+      <div className="scout-grid">
+        {scouts?.map(s => {
+          const r = s.report, id = s.pool.poolAddress;
+          const reason = r?.why_interesting[0] ?? s.highlights[0];
+          const risk = r?.key_risks[0] ?? s.flags[0];
+          const ch = s.pool.priceChangePct.h24;
           return (
-            <div key={s.pool.poolAddress} style={{ background: "#121923", border: "1px solid #223", borderRadius: 12, padding: 16 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "4px 12px" }}>
-                <a href={`/token/${encodeURIComponent(s.pool.tokenAddress)}`} style={{ color: "inherit", fontWeight: 700, whiteSpace: "nowrap" }}>{s.pool.poolName} ↗</a>
-                <span>
-                  {v && <span style={{ color: v.color, fontWeight: 700, marginRight: 12, fontSize: 12 }}>{v.label}</span>}
-                  Score <b>{rankScore(s)}</b> · Opp <b style={{ color: "#3fb950" }}>{s.opportunity}</b> · Risk <b style={{ color: "#f85149" }}>{s.risk}</b>
-                </span>
+            <article key={id} className="card scout">
+              <div className="scout-top">
+                <a className="stretched scout-name" href={`/token/${encodeURIComponent(s.pool.tokenAddress)}`}>
+                  {s.pool.tokenSymbol}<span className="scout-dex">{s.pool.poolName.split(" / ")[1] ? `/ ${s.pool.poolName.split(" / ")[1]}` : ""} · {s.pool.dex}</span>
+                </a>
+                <VerdictBadge verdict={r?.verdict} />
               </div>
-              <div style={{ opacity: 0.7, fontSize: 13, margin: "6px 0" }}>
-                Liq {fmt(s.pool.liquidityUsd)} · Vol24h {fmt(s.pool.volume.h24)} · FDV {s.pool.fdvUsd ? fmt(s.pool.fdvUsd) : "?"} · 24h {s.pool.priceChangePct.h24.toFixed(0)}%
+              {r && <p className="headline">{r.headline}</p>}
+              {!r && <div style={{ height: 12 }} />}
+              <ScoreMeters score={rankScore(s)} opp={s.opportunity} risk={s.risk} />
+              <div className="facts">
+                <span>Liq <b>{usd(s.pool.liquidityUsd)}</b></span>
+                <span>Vol 24h <b>{usd(s.pool.volume.h24)}</b></span>
+                <span>FDV <b>{usd(s.pool.fdvUsd)}</b></span>
+                <span>24h <b className={tone(ch)}>{pct(ch)}</b></span>
               </div>
-              {r ? (
-                <div style={{ margin: "8px 0" }}>
-                  <div style={{ fontWeight: 600 }}>{r.headline}</div>
-                  <p style={{ margin: "4px 0", fontSize: 14 }}>{r.summary}</p>
-                  {r.why_interesting.map(h => <div key={h} style={{ color: "#3fb950", fontSize: 13 }}>✓ {h}</div>)}
-                  {r.key_risks.map(f => <div key={f} style={{ color: "#d29922", fontSize: 13 }}>⚠ {f}</div>)}
-                  <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>{r.verdict_reason} (confidence: {r.confidence})</div>
+              {(reason || risk) && (
+                <div className="points">
+                  {reason && <div className="good" title={reason}>✓ {reason}</div>}
+                  {risk && <div className="warn" title={risk}>⚠ {risk}</div>}
                 </div>
-              ) : (
-                <>
-                  {s.highlights.map(h => <div key={h} style={{ color: "#3fb950", fontSize: 13 }}>✓ {h}</div>)}
-                  {s.flags.map(f => <div key={f} style={{ color: "#d29922", fontSize: 13 }}>⚠ {f}</div>)}
-                </>
               )}
-              <button onClick={() => setOpen(open === s.pool.poolAddress ? null : s.pool.poolAddress)}
-                style={{ marginTop: 8, background: "none", color: "#58a6ff", border: 0, cursor: "pointer", padding: 0 }}>
-                {open === s.pool.poolAddress ? "Hide trade" : "Trade…"}
-              </button>
-              {open === s.pool.poolAddress && <SwapPanel mint={s.pool.tokenAddress} symbol={s.pool.tokenSymbol} pool={s.pool.poolAddress} />}
-            </div>
+              <div className="card-actions above">
+                <a href={`/token/${encodeURIComponent(s.pool.tokenAddress)}`} tabIndex={-1} aria-hidden="true">Full report →</a>
+                <button className="linkish" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
+                  {open === id ? "Hide trade" : "Trade…"}
+                </button>
+              </div>
+              {open === id && <div className="above"><SwapPanel mint={s.pool.tokenAddress} symbol={s.pool.tokenSymbol} pool={id} /></div>}
+            </article>
           );
         })}
       </div>
+      <p className="footer-note">Automated analysis, not financial advice. Micro-cap tokens are extremely risky and most go to zero. Never trade more than you can afford to lose.</p>
     </main>
   );
 }
