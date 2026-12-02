@@ -53,3 +53,16 @@ test("project links: only well-formed URLs and handles get through", () => {
   assert.equal(l.discord, null);
   assert.equal(l.image, "https://assets.cg/x.png");
 });
+
+import { pickBroken } from "../lib/thesis";
+import { formatBrokenAlert } from "../lib/telegram";
+import { pick } from "./fixtures";
+
+test("tracker: a pick breaks on halved liquidity or -60% price, never when already dead", () => {
+  assert.equal(pickBroken(pick({ entryLiquidityUsd: 100_000, perf: { liquidityUsd: 80_000, returnPct: -20 } })), null);
+  assert.match(pickBroken(pick({ entryLiquidityUsd: 100_000, perf: { liquidityUsd: 45_000, returnPct: -10 } }))!, /Liquidity is down 55%/);
+  assert.match(pickBroken(pick({ entryLiquidityUsd: 100_000, perf: { liquidityUsd: 90_000, returnPct: -65 } }))!, /Price is down 65%/);
+  assert.equal(pickBroken(pick({ entryLiquidityUsd: 100_000, perf: { liquidityUsd: 10_000, returnPct: -95, status: "dead" } })), null);
+  const msg = formatBrokenAlert(pick({ symbol: "<b>X</b>", entryLiquidityUsd: 100_000, perf: { liquidityUsd: 45_000, returnPct: -10 } }), "Liquidity is down 55% since the pick");
+  assert.ok(msg.includes("&lt;b&gt;X&lt;/b&gt;"), "symbol is escaped");
+});

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import type { GroupStats, Pick, PoolSnapshot, Scout, TokenInfo } from "@/lib/types";
@@ -8,6 +8,8 @@ import type { ThesisCheck } from "@/lib/thesis";
 import { rankScore } from "@/lib/scoring";
 import SwapPanel from "../../SwapPanel";
 import { Meter, TokenIcon, VerdictBadge, useTokenIcons, usd, pct, tone, VERDICT } from "../../ui";
+import { tradeCapUsd } from "@/lib/limits";
+import { DeepChecks, FlowSummary, GateList, ImpactTable, TradeFeed, useTrades } from "./parts";
 
 const PriceChart = dynamic(() => import("../../PriceChart"), { ssr: false, loading: () => <div className="chart"><div className="chart-box"><div className="chart-msg">Loading chart…</div></div></div> });
 
@@ -22,7 +24,7 @@ const ago = (iso: string | null | undefined) => {
 const age = (h: number | null | undefined) => h == null ? "–" : h < 48 ? `${Math.round(h)}h` : h < 24 * 60 ? `${Math.round(h / 24)} days` : `${(h / 24 / 30).toFixed(1)} mo`;
 const price = (p: number | null | undefined) => p == null ? "–" : p >= 1 ? `$${p.toFixed(3)}` : `$${p.toPrecision(4)}`;
 const count = (n: number) => n.toLocaleString();
-const LIVE_EVERY_MS = 60_000;
+const LIVE_EVERY_MS = 20_000;
 
 const THESIS = {
   holding: { label: "Holding up", tone: "good" },
@@ -80,6 +82,20 @@ export default function TokenPage() {
     const id = setInterval(get, LIVE_EVERY_MS);
     return () => { stop = true; clearInterval(id); };
   }, [mint]);
+  const trades = useTrades(mint);
+  // Flash the price green/red when a live update moves it.
+  const lastPx = useRef<number | null>(null);
+  const [flash, setFlash] = useState<"" | "up" | "down">("");
+  useEffect(() => {
+    const p = live?.pool?.priceUsd;
+    if (p == null) return;
+    const prev = lastPx.current;
+    lastPx.current = p;
+    if (prev == null || p === prev) return;
+    setFlash(p > prev ? "up" : "down");
+    const t = setTimeout(() => setFlash(""), 900);
+    return () => clearTimeout(t);
+  }, [live]);
   const chartPicks = useMemo(() => (d?.picks ?? []).map(p => ({ at: p.pickedAt, price: p.entryPriceUsd })), [d]);
 
   if (err) return <main className="wrap"><div className="page-head"><a className="back" href="/">← All scouts</a><p>{err}.</p></div></main>;
@@ -146,7 +162,7 @@ export default function TokenPage() {
       {M && (
         <section className="ticker" aria-label="Market">
           <div className="tk-price">
-            <div className="num big">{price(M.priceUsd)}</div>
+            <div className={`num big ${flash ? `flash-${flash}` : ""}`}>{price(M.priceUsd)}</div>
             <div className={`num ${tone(M.priceChangePct.h24)}`}>{pct(M.priceChangePct.h24, 1)} <span className="muted">24h</span></div>
           </div>
           <dl className="tk-stats">
@@ -179,6 +195,12 @@ export default function TokenPage() {
               </div>
               <Meter label="Opportunity" value={s.opportunity} kind="opp" />
               <Meter label="Risk (lower is safer)" value={s.risk} kind="risk" />
+              {s.gate && (
+                <button className="call-status" onClick={() => { setTab("safety"); document.getElementById("tk-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
+                  <span>Quality gate</span>
+                  <span className={`badge ${s.gate.pass ? "good" : "bad"}`}>{s.gate.pass ? "Passed" : `Screened out · ${s.gate.fails.length}`}</span>
+                </button>
+              )}
               {thesis && (
                 <button className="call-status" onClick={() => { setTab("tracking"); document.getElementById("tk-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
                   <span>Call since scout</span>
@@ -190,10 +212,12 @@ export default function TokenPage() {
           {!dead && (
             <div className="panel">
               <div className="panel-title">Trade {symbol}</div>
-              <SwapPanel mint={mint} symbol={symbol} pool={M?.poolAddress} />
-              <p className="fine">Live Jupiter quote, capped at $25 and 3% price impact. Your wallet signs; GeckoScout never holds funds.</p>
+              <SwapPanel mint={mint} symbol={symbol} pool={M?.poolAddress} liquidityUsd={M?.liquidityUsd} />
+              <p className="fine">Live Jupiter quote. Size is capped at 0.25% of pool liquidity (${tradeCapUsd(M?.liquidityUsd)} here, $250 at most) and 3% price impact. Your wallet signs; GeckoScout never holds funds.</p>
+              <ImpactTable mint={mint} />
             </div>
           )}
+          <TradeFeed trades={trades.data?.trades ?? null} failed={trades.failed} />
         </aside>
       </div>
 
@@ -290,6 +314,10 @@ export default function TokenPage() {
               </dl>
             </section>
             <section>
+              <h3 className="pane-title">Order flow, recent trades</h3>
+              <FlowSummary flow={trades.data?.flow ?? s?.deep?.flow} />
+            </section>
+            <section>
               <h3 className="pane-title">Who is trading</h3>
               <div className="split-stack">
                 <div><div className="sub-title">Trades, 24h</div><Split left={M.txns24h.buys} right={M.txns24h.sells} leftLabel="buys" rightLabel="sells" /></div>
@@ -302,6 +330,11 @@ export default function TokenPage() {
 
         {tab === "safety" && s && (
           <div className="pane-grid">
+            <section className="span-2">
+              <h3 className="pane-title">Quality gate</h3>
+              <GateList gate={s.gate} />
+              <p className="fine">To be shown and alerted as a pick, a token needs: $100K+ liquidity, 24h+ age, mint and freeze authority renounced, top 10 wallets under 35%, 300+ buyers a day, volume between 0.5× and 15× liquidity, no parabolic move, and no heavy selling, wallet-concentrated volume or shrinking holder count.</p>
+            </section>
             <section>
               <h3 className="pane-title">Safety checks</h3>
               <ul className="checks">
@@ -313,7 +346,8 @@ export default function TokenPage() {
                   value={info ? [info.hasWebsite && "Site", info.hasTwitter && "X"].filter(Boolean).join(" + ") || "None" : "–"} />
                 <Check t={info?.gtScore == null ? "muted" : info.gtScore >= 60 ? "good" : info.gtScore >= 40 ? "warn" : "bad"} label="GeckoTerminal score" value={info?.gtScore != null ? `${Math.round(info.gtScore)}/100` : "–"} />
               </ul>
-              <p className="fine">{live?.info ? "From live CoinGecko data." : `From scout data, ${ago(d.scoutedAt)}.`}</p>
+              <DeepChecks deep={s.deep} />
+              <p className="fine">{live?.info ? "From live CoinGecko data." : `From scout data, ${ago(d.scoutedAt)}.`}{s.deep ? ` Holder growth, range and all-pool liquidity from the scout ${ago(d.scoutedAt)}.` : ""}</p>
             </section>
             <section>
               <h3 className="pane-title">What drives the score</h3>

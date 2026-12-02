@@ -1,7 +1,8 @@
 import { store } from "../lib/store";
 import { updateAll } from "../lib/tracker";
 import { summarize, effectiveReturn } from "../lib/stats";
-import { send, formatDeadAlert, formatRunFailure, sleep } from "../lib/telegram";
+import { send, formatDeadAlert, formatBrokenAlert, formatRunFailure, sleep } from "../lib/telegram";
+import { pickBroken } from "../lib/thesis";
 
 async function main() {
   if (!process.env.COINGECKO_API_KEY) throw new Error("Set COINGECKO_API_KEY (see .env.example)");
@@ -19,6 +20,14 @@ async function main() {
       if (await send(formatDeadAlert(p))) p.deadAlertedAt = new Date().toISOString();
       await sleep(1100);
     }
+  }
+  // Earlier warning for alerted picks: the call broke (liquidity halved / price -60%) but it isn't dead yet. Once per pick.
+  for (const p of picks) {
+    if (!p.alertedAt || p.brokenAlertedAt || p.deadAlertedAt) continue;
+    const reason = pickBroken(p);
+    if (!reason) continue;
+    if (await send(formatBrokenAlert(p, reason))) p.brokenAlertedAt = new Date().toISOString();
+    await sleep(1100);
   }
   // Write back only picks that actually changed (perf refreshed or alert flag set).
   const changed = picks.filter(p => before.get(p.id) !== JSON.stringify(p));

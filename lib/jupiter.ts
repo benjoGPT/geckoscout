@@ -1,11 +1,12 @@
 // Jupiter Swap API v1 helpers (server-side). Free tier: https://lite-api.jup.ag ; keyed: https://api.jup.ag + x-api-key.
 import { ComputeBudgetProgram, Connection, PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { MAX_CAP_USD, MIN_CAP_USD } from "./limits";
 
 const BASE = process.env.JUPITER_BASE_URL ?? "https://lite-api.jup.ag/swap/v1";
 const HEADERS: Record<string, string> = { "content-type": "application/json", ...(process.env.JUPITER_API_KEY ? { "x-api-key": process.env.JUPITER_API_KEY } : {}) };
 
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-export const MAX_USD_PER_TRADE = 25;          // hard cap: this is a scouting tool, not a degen terminal
+export const MAX_USD_PER_TRADE = MIN_CAP_USD; // default cap when the pool's liquidity is unknown (see lib/limits.ts)
 export const MAX_PRICE_IMPACT_PCT = 3;        // refuse to build txs above this
 const DEFAULT_SLIPPAGE_BPS = 150;
 const MAX_PRIORITY_FEE_LAMPORTS = Number(process.env.MAX_PRIORITY_FEE_LAMPORTS ?? 50_000); // 0.00005 SOL cap
@@ -28,8 +29,9 @@ export interface SwapPreview {
 }
 
 /** Quote buying `usd` worth of `mint` with USDC. */
-export async function previewBuy(mint: string, usd: number, referencePriceUsd?: number, slippageBps = DEFAULT_SLIPPAGE_BPS): Promise<SwapPreview> {
-  if (!(usd > 0) || usd > MAX_USD_PER_TRADE) throw new Error(`Amount must be between $0 and $${MAX_USD_PER_TRADE}`);
+export async function previewBuy(mint: string, usd: number, referencePriceUsd?: number, slippageBps = DEFAULT_SLIPPAGE_BPS, capUsd = MAX_USD_PER_TRADE): Promise<SwapPreview> {
+  const cap = Math.min(MAX_CAP_USD, capUsd);
+  if (!(usd > 0) || usd > cap) throw new Error(`Amount must be between $0 and $${cap} for this pool`);
   const amount = Math.round(usd * 1e6); // USDC has 6 decimals
   const url = new URL(`${BASE}/quote`);
   url.search = new URLSearchParams({ inputMint: USDC_MINT, outputMint: mint, amount: String(amount), slippageBps: String(slippageBps), restrictIntermediateTokens: "true" }).toString();
@@ -51,10 +53,21 @@ export async function previewBuy(mint: string, usd: number, referencePriceUsd?: 
   };
 }
 
+/** Price impact (%) of buying `usd` of `mint` with USDC. Quote only: no transaction, no size cap. */
+export async function quoteImpact(mint: string, usd: number): Promise<number | null> {
+  const url = new URL(`${BASE}/quote`);
+  url.search = new URLSearchParams({ inputMint: USDC_MINT, outputMint: mint, amount: String(Math.round(usd * 1e6)), slippageBps: String(DEFAULT_SLIPPAGE_BPS), restrictIntermediateTokens: "true" }).toString();
+  const res = await fetch(url, { headers: HEADERS });
+  if (!res.ok) return null;
+  const q: any = await res.json();
+  const v = Math.abs(Number(q.priceImpactPct ?? NaN)) * 100;
+  return Number.isFinite(v) ? v : null;
+}
+
 /** Build an unsigned swap transaction (base64) for the user's wallet to sign. Re-quotes server-side so a tampered client quote can't be used. */
-export async function buildSwapTx(mint: string, usd: number, userPublicKey: string, slippageBps = DEFAULT_SLIPPAGE_BPS) {
+export async function buildSwapTx(mint: string, usd: number, userPublicKey: string, slippageBps = DEFAULT_SLIPPAGE_BPS, capUsd = MAX_USD_PER_TRADE) {
   new PublicKey(userPublicKey); // validates
-  const preview = await previewBuy(mint, usd, undefined, slippageBps);
+  const preview = await previewBuy(mint, usd, undefined, slippageBps, capUsd);
   if (preview.priceImpactPct > MAX_PRICE_IMPACT_PCT) throw new Error(`Price impact ${preview.priceImpactPct.toFixed(1)}% exceeds ${MAX_PRICE_IMPACT_PCT}% limit`);
   const res = await fetch(`${BASE}/swap`, {
     method: "POST", headers: HEADERS,

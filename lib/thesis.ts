@@ -1,6 +1,6 @@
 // "Is the call still holding up?" Compares a token's live numbers with what GeckoScout saw when it scouted it,
 // and says in plain words what changed. Pure function: no I/O, so it is easy to test and reason about.
-import type { PoolSnapshot, TokenInfo } from "./types";
+import type { Pick, PoolSnapshot, TokenInfo } from "./types";
 
 export type ThesisStatus = "holding" | "weakening" | "broken";
 export interface ThesisNote { tone: "good" | "warn" | "bad"; text: string }
@@ -24,6 +24,19 @@ export const LIMITS = {
 const change = (now: number | null | undefined, then: number | null | undefined) =>
   now != null && then != null && then > 0 ? ((now - then) / then) * 100 : null;
 const abs = (x: number) => `${Math.abs(Math.round(x))}%`;
+
+/**
+ * For the hourly tracker: has a pick's call broken since entry (liquidity halved or price down 60%+)?
+ * Uses only the tracked perf, so it costs no extra API calls. Returns the reason, or null.
+ */
+export function pickBroken(p: Pick): string | null {
+  const perf = p.perf;
+  if (!perf || perf.status !== "active") return null;
+  const liq = change(perf.liquidityUsd, p.entryLiquidityUsd);
+  if (liq != null && liq <= LIMITS.liqBroken) return `Liquidity is down ${Math.abs(Math.round(liq))}% since the pick`;
+  if (perf.returnPct != null && perf.returnPct <= LIMITS.priceBroken) return `Price is down ${Math.abs(Math.round(perf.returnPct))}% since the pick`;
+  return null;
+}
 
 export function checkThesis(
   then: { pool: PoolSnapshot; info: TokenInfo | null },

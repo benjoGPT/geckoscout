@@ -1,5 +1,6 @@
 import { previewBuy } from "@/lib/jupiter";
 import { livePoolPrice } from "@/lib/coingecko";
+import { capForMint } from "@/lib/live";
 import { PublicKey } from "@solana/web3.js";
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,8 @@ export async function GET(req: Request) {
         refNote = "Couldn't reach CoinGecko for a live price — price check skipped";
       }
     }
-    const { quote, ...preview } = await previewBuy(mint, usd, ref); // don't ship the raw quote to the client
+    const { capUsd } = await capForMint(mint);
+    const { quote, ...preview } = await previewBuy(mint, usd, ref, undefined, capUsd); // don't ship the raw quote to the client
     if (refNote) preview.warnings.push(refNote);
     return Response.json(preview);
   } catch (e: any) {

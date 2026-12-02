@@ -47,6 +47,21 @@ export default function Performance() {
         </table>
       </div>
 
+      <div className="section-head"><h2>By quality gate</h2><span className="meta">Do the stricter checks pick better tokens?</span></div>
+      {Object.keys(s.byGate ?? {}).length ? (
+        <div className="table-wrap">
+          <table className="data">
+            <thead><tr><th>Group</th><th className="r">Picks</th><th className="r">Win rate</th><th className="r">Median</th><th className="r">vs SOL</th><th className="r hide-sm">Dead</th></tr></thead>
+            <tbody>{(["passed", "screened", "before"] as const).filter(k => s.byGate[k]).map(k => { const g = s.byGate[k]; return (
+              <tr key={k}><td>{k === "passed" ? <span className="badge good">Passed the gate</span> : k === "screened" ? <span className="badge bad">Screened out</span> : <span className="badge muted">Before the gate</span>}</td>
+                <td className="r num">{g.n}</td><td className="r num">{ratio(g.winRate)}</td>
+                <td className={`r num ${tone(g.medianReturnPct)}`}>{pct(g.medianReturnPct)}</td><td className={`r num ${tone(g.medianExcessVsSolPct)}`}>{pct(g.medianExcessVsSolPct)}</td>
+                <td className="r num hide-sm">{ratio(g.deadRate)}</td></tr>); })}</tbody>
+          </table>
+        </div>
+      ) : <p className="muted">No matured picks yet.</p>}
+      <p className="fine">Screened-out tokens are still logged and tracked, so the gate is judged on the same terms as everything else.</p>
+
       <div className="section-head"><h2>Median return over time</h2><span className="meta">Since the pick was made</span></div>
       <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))" }}>
         {(["h1", "h6", "h24", "h72", "d7"] as const).map(k => <Stat key={k} label={k === "d7" ? "+7 days" : `+${k.slice(1)}h`} value={pct(s.checkpointMedians[k])} cls={tone(s.checkpointMedians[k])} />)}

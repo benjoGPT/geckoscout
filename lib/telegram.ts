@@ -46,6 +46,17 @@ export function formatPickAlert(s: Scout): string {
   return lines.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n").slice(0, 3900);
 }
 
+export function formatBrokenAlert(p: Pick, reason: string): string {
+  const perf = p.perf!;
+  return [
+    `⚠️ <b>${esc(p.symbol)}: the call has broken</b>`,
+    `${esc(reason)}. Return since pick: <b>${pctS(perf.returnPct)}</b> · Liquidity ${usd(p.entryLiquidityUsd)} → ${usd(perf.liquidityUsd)}`,
+    `Picked ${esc(p.pickedAt.slice(0, 16).replace("T", " "))} UTC${p.verdict ? ` as ${esc(p.verdict.replace("_", " "))}` : ""}.`,
+    `<a href="${tokenUrl(p.tokenAddress)}">Live check →</a> · ` + links(p.tokenAddress, p.poolAddress),
+    "<i>Not financial advice. GeckoScout tracks this pick to the end either way.</i>",
+  ].join("\n");
+}
+
 export function formatDeadAlert(p: Pick): string {
   const perf = p.perf!;
   return [

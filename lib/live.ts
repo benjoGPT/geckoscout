@@ -3,10 +3,12 @@
 import { poolsMulti, tokenInfo, tokensMulti } from "./coingecko";
 import { parseInfo, parseLinks, parsePool, type TokenLinks } from "./discovery";
 import type { PoolSnapshot, TokenInfo } from "./types";
+import { store } from "./store";
+import { tradeCapUsd } from "./limits";
 
 export interface LiveToken { at: string; pool: PoolSnapshot | null; info: TokenInfo | null; links: TokenLinks | null }
 
-const POOL_TTL = 60_000, INFO_TTL = 10 * 60_000;
+const POOL_TTL = 20_000, INFO_TTL = 10 * 60_000;
 const poolCache = new Map<string, { at: number; v: PoolSnapshot | null }>();
 const infoCache = new Map<string, { at: number; v: { info: TokenInfo; links: TokenLinks } | null }>();
 
@@ -23,13 +25,35 @@ async function cached<T>(m: Map<string, { at: number; v: T }>, key: string, ttl:
   }
 }
 
+/** Live snapshot of one pool, cached briefly. Null unless the pool trades `mint` as its base token. */
+export const livePool = (mint: string, pool: string) =>
+  cached(poolCache, pool, POOL_TTL, async () => {
+    const res: any = await poolsMulti([pool]);
+    const snap = parsePool(res.data?.[0] ?? {}, "trending");
+    return snap && snap.tokenAddress === mint ? snap : null;
+  });
+
+/** The pool GeckoScout scouted for this token (latest scout, else latest pick), or null if never scouted. */
+export async function scoutedPool(mint: string): Promise<{ pool: string; storedLiquidityUsd: number | null } | null> {
+  const db = store();
+  const [found, picks] = await Promise.all([db.findScout(mint), db.picksForToken(mint)]);
+  if (found) return { pool: found.scout.pool.poolAddress, storedLiquidityUsd: found.scout.pool.liquidityUsd };
+  const p = picks.at(-1);
+  return p ? { pool: p.poolAddress, storedLiquidityUsd: p.perf?.liquidityUsd ?? p.entryLiquidityUsd } : null;
+}
+
+/** Server-side trade cap for a token: from live liquidity, else the stored figure, else the $25 floor. */
+export async function capForMint(mint: string): Promise<{ capUsd: number; liquidityUsd: number | null }> {
+  const sp = await scoutedPool(mint).catch(() => null);
+  if (!sp) return { capUsd: tradeCapUsd(null), liquidityUsd: null };
+  const live = await livePool(mint, sp.pool);
+  const liq = live?.liquidityUsd ?? sp.storedLiquidityUsd;
+  return { capUsd: tradeCapUsd(liq), liquidityUsd: liq };
+}
+
 export async function liveToken(mint: string, pool: string): Promise<LiveToken> {
   const [p, i] = await Promise.all([
-    cached(poolCache, pool, POOL_TTL, async () => {
-      const res: any = await poolsMulti([pool]);
-      const snap = parsePool(res.data?.[0] ?? {}, "trending");
-      return snap && snap.tokenAddress === mint ? snap : null; // pool must trade this mint as its base token
-    }),
+    livePool(mint, pool),
     cached(infoCache, mint, INFO_TTL, async () => {
       const a = (await tokenInfo(mint)).data?.attributes;
       return a ? { info: parseInfo(a), links: parseLinks(a) } : null;

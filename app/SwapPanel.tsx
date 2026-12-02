@@ -2,11 +2,13 @@
 import { useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { VersionedTransaction } from "@solana/web3.js";
+import { tradeCapUsd } from "@/lib/limits";
 
 interface Preview { outAmountUi: number; minOutUi: number; priceImpactPct: number; route: string[]; effectivePriceUsd: number; warnings: string[]; slippageBps: number; refPriceUsd?: number | null }
 
 // `pool`: the scouted pool address. The server fetches its live CoinGecko price at preview time for the price sanity check.
-export default function SwapPanel({ mint, symbol, pool }: { mint: string; symbol: string; pool?: string }) {
+export default function SwapPanel({ mint, symbol, pool, liquidityUsd }: { mint: string; symbol: string; pool?: string; liquidityUsd?: number | null }) {
+  const cap = tradeCapUsd(liquidityUsd);
   const { connection } = useConnection();
   const { publicKey, signTransaction } = useWallet();
   const [usd, setUsd] = useState(10);
@@ -50,11 +52,11 @@ export default function SwapPanel({ mint, symbol, pool }: { mint: string; symbol
 
   return (
     <div className="swap">
-      <label htmlFor={`usd-${mint}`} className="muted" style={{ fontSize: 12, display: "block", marginBottom: 6 }}>Spend (USDC, max $25)</label>
+      <label htmlFor={`usd-${mint}`} className="muted" style={{ fontSize: 12, display: "block", marginBottom: 6 }}>Spend (USDC, max ${cap})</label>
       <div className="swap-row">
         <div className="input-wrap">
           <span className="muted">$</span>
-          <input id={`usd-${mint}`} className="num" type="number" min={1} max={25} value={usd}
+          <input id={`usd-${mint}`} className="num" type="number" min={1} max={cap} value={usd}
             onChange={e => { setUsd(Number(e.target.value)); setPreview(null); }} />
         </div>
         <button className="btn" disabled={busy} onClick={doPreview}>{busy && !preview ? "Quoting…" : "Preview"}</button>
