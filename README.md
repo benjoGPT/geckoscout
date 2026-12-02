@@ -1,0 +1,116 @@
+# 🦎 GeckoScout
+
+**An autonomous AI scout for long-tail Solana tokens.** Every few hours it pulls new and trending pools from the CoinGecko onchain API, scores each token on opportunity *and* risk, has Claude write a plain-English scout report, and logs every pick so its track record is public. Users can act on a scout with a small, capped Jupiter swap from their own wallet, and get Telegram alerts when something clears the bar or a past pick turns into a rug.
+
+> Built for the Long Tail Solana hackathon (CoinGecko API × Superteam). Tracks: **AI Agents**, Trading, Analytics.
+
+**Live app:** `<your-vercel-url>` · **Demo video:** `<link>` · **Track record:** `<your-vercel-url>/performance`
+
+---
+
+## The problem
+
+Thousands of new Solana pools launch every day. A few become real projects; most are wash-traded, concentrated in a handful of wallets, or rugged within hours. Retail traders usually hear about a token after the move, from someone who already holds it, with no structured view of the risk.
+
+## What GeckoScout does
+
+1. **Discovers.** Merges four CoinGecko feeds (trending 1h, trending 24h, new pools, top volume), dedupes by token, and filters for minimum liquidity, volume, unique buyers and age.
+2. **Scores.** Six sub-scores (liquidity, activity, momentum, holder distribution, legitimacy, age) roll up into two separate numbers: **Opportunity** and **Risk**. Keeping them separate is deliberate: a token can be both interesting and dangerous, and the UI should say so instead of hiding it in one number.
+3. **Explains.** Claude turns the metrics into a short scout report: headline, why it's interesting, key risks, and a verdict of `avoid`, `watchlist` or `small_allocation`.
+4. **Acts.** Users preview and execute a USDC→token swap through Jupiter, signed in their own wallet.
+5. **Keeps score.** Every pick, including the ones Claude said to avoid, is logged at scout time and re-priced hourly. The `/performance` page shows median return, return vs. simply holding SOL, win rate, rug rate, and whether Claude's verdicts actually separate winners from losers.
+6. **Alerts.** Telegram messages for new high-conviction picks, and a warning when an alerted pick dies.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph GH["GitHub Actions (scheduled)"]
+    S["scout · every 3h"] --> D[discover] --> E[enrich] --> SC[score] --> R["Claude report"]
+    T["track · hourly"] --> P["re-price picks"]
+  end
+  CG[("CoinGecko<br/>onchain API")] --> D & E & P
+  R --> DB[("Supabase")]
+  P --> DB
+  R & P --> TG["Telegram alerts"]
+  DB --> APP["Next.js app<br/>(Vercel)"]
+  APP --> JUP["Jupiter quote/swap"] --> W["User's wallet<br/>signs & sends"]
+  TG <--> WH["/api/telegram webhook"] --> DB
+```
+
+| Path | What lives there |
+|---|---|
+| `lib/coingecko.ts` | API client (auth, retry/backoff) |
+| `lib/discovery.ts` | Feed merging, dedupe, filters, token enrichment |
+| `lib/scoring.ts` | Deterministic opportunity/risk scores, flags, highlights |
+| `lib/report.ts` | Claude scout reports (structured output) |
+| `lib/jupiter.ts` | Quotes, swap transactions, safety caps |
+| `lib/tracker.ts` · `lib/stats.ts` | Pick performance from hourly candles; scorecard |
+| `lib/telegram.ts` · `lib/commands.ts` | Alerts and bot commands |
+| `lib/store.ts` | Supabase storage (local JSON fallback) |
+| `scripts/` | `scout`, `track`, `bot`, `webhook` entry points |
+| `.github/workflows/agent.yml` | The schedule that makes it autonomous |
+
+## How it uses the CoinGecko API
+
+All onchain endpoints are under `/onchain/networks/solana/`.
+
+| Endpoint | Used for |
+|---|---|
+| `trending_pools?duration=1h` and `24h` | Discovery: what's getting attention now |
+| `new_pools` | Discovery: fresh launches |
+| `pools?sort=h24_volume_usd_desc` | Discovery: where the volume is |
+| `tokens/{mint}/info` | Holders, top-10 concentration, GeckoTerminal score, socials, mint/freeze authority |
+| `pools/multi/{addresses}` | Re-pricing up to 30 picks per call |
+| `pools/{pool}/ohlcv/hour` | Backfilling each pick's price path (checkpoints, peak, drawdown) |
+| `/coins/solana/market_chart` | SOL benchmark for every pick's holding window |
+
+Using hourly candles for tracking means the tracker doesn't have to run at exact intervals: if a run is missed, the next one backfills the history.
+
+## Design decisions
+
+**Claude explains; code scores.** The numbers come from deterministic, auditable code. Claude gets the finished metrics and writes the narrative and verdict, with instructions to use only the supplied data, treat unknowns as risk, and default to skepticism. This keeps scores reproducible and makes hallucinated facts much harder to slip in.
+
+**Token metadata is treated as hostile.** Token names and descriptions are written by whoever launched the token. They're passed to Claude inside an explicitly untrusted block, and HTML-escaped everywhere they're displayed, including Telegram, where an unescaped name could otherwise inject a phishing link.
+
+**Honest track record.**
+- Every pick is logged *at scout time*, before the outcome is known.
+- "Avoid" verdicts are tracked too, so you can see whether the verdict has signal.
+- Pools that disappear count as −100%, not as missing data (no survivorship bias).
+- Medians, not means, so one lucky 10× doesn't hide a row of losers.
+- Every pick is benchmarked against holding SOL over the same window.
+- Picks younger than 24h don't count toward headline stats, and small samples are labelled as such.
+- Returns are paper returns at pool price; real fills would be worse, and the page says so.
+
+**Non-custodial and capped.** The server builds an unsigned transaction; the user's wallet signs it. Swaps are capped at $25 and refused above 3% price impact. The server re-quotes rather than trusting a quote from the browser.
+
+## Limitations (read before trusting any number)
+
+- **This is not a profitable trading system, and it doesn't claim to be.** The scoring is heuristic. Long-tail tokens mostly go down, and the track record will show that.
+- The hackathon window allows only ~2 weeks of picks: a small sample. Treat results as indicative.
+- Paper returns ignore slippage and exit liquidity.
+- Hourly candle resolution: checkpoint returns are approximate (±1h).
+- Holder data depends on what CoinGecko has indexed for each token; unknown is flagged as risk.
+
+## Run it locally
+
+```bash
+git clone <repo> && cd geckoscout
+cp .env.example .env      # add COINGECKO_API_KEY and ANTHROPIC_API_KEY at minimum
+npm install
+node --env-file=.env node_modules/.bin/tsx scripts/scout.ts   # discover → score → report → log picks
+node --env-file=.env node_modules/.bin/tsx scripts/track.ts   # re-price picks
+node --env-file=.env node_modules/.bin/next dev               # http://localhost:3000
+```
+
+Without Supabase variables, data is stored in `data/*.json`. Without Telegram variables, alerts print to the console. Full deploy steps (Supabase, GitHub Actions, Vercel, Telegram webhook) are in [`SETUP.md`](SETUP.md).
+
+## Running costs
+
+- CoinGecko: within the Analyst plan (about 30 calls per scout run: 5 discovery + 25 enrichment, plus about one per tracked pick per hour).
+- Claude: reports are written only for the top 8 tokens per run, roughly 64 a day. Expect a few dollars a day; check actual usage in the Anthropic Console.
+- Supabase, Vercel, GitHub Actions, Telegram and Jupiter's lite API: free tiers.
+
+## Disclaimer
+
+GeckoScout is an experimental research tool built for a hackathon. Nothing it produces is financial advice. Micro-cap tokens are extremely risky and most lose most of their value. Never trade more than you can afford to lose.
