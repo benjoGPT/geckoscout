@@ -34,7 +34,7 @@ export default function Home() {
           return (
             <div key={s.pool.poolAddress} style={{ background: "#121923", border: "1px solid #223", borderRadius: 12, padding: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <b>{s.pool.poolName}</b>
+                <a href={`/token/${encodeURIComponent(s.pool.tokenAddress)}`} style={{ color: "inherit", fontWeight: 700 }}>{s.pool.poolName} ↗</a>
                 <span>
                   {v && <span style={{ color: v.color, fontWeight: 700, marginRight: 12, fontSize: 12 }}>{v.label}</span>}
                   Score <b>{rankScore(s)}</b> · Opp <b style={{ color: "#3fb950" }}>{s.opportunity}</b> · Risk <b style={{ color: "#f85149" }}>{s.risk}</b>

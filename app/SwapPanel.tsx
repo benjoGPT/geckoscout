@@ -5,7 +5,7 @@ import { VersionedTransaction } from "@solana/web3.js";
 
 interface Preview { outAmountUi: number; minOutUi: number; priceImpactPct: number; route: string[]; effectivePriceUsd: number; warnings: string[]; slippageBps: number }
 
-export default function SwapPanel({ mint, symbol, refPrice }: { mint: string; symbol: string; refPrice: number }) {
+export default function SwapPanel({ mint, symbol, refPrice }: { mint: string; symbol: string; refPrice?: number }) {
   const { connection } = useConnection();
   const { publicKey, sendTransaction } = useWallet();
   const [usd, setUsd] = useState(10);
@@ -15,7 +15,7 @@ export default function SwapPanel({ mint, symbol, refPrice }: { mint: string; sy
 
   async function doPreview() {
     setBusy(true); setStatus(""); setPreview(null);
-    const r = await fetch(`/api/preview?mint=${mint}&usd=${usd}&ref=${refPrice}`);
+    const r = await fetch(`/api/preview?mint=${encodeURIComponent(mint)}&usd=${usd}${refPrice ? `&ref=${refPrice}` : ""}`);
     const j = await r.json();
     if (j.error) setStatus(j.error); else setPreview(j);
     setBusy(false);

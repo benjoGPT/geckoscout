@@ -56,7 +56,7 @@ export default function Performance() {
         <tbody>{picks.map(p => {
           const r = p.perf?.status === "missing" ? -100 : p.perf?.returnPct, sol = p.perf?.solReturnPct;
           return (
-            <tr key={p.id}><td style={td}><b>{p.symbol}</b><div style={{ opacity: 0.5, fontSize: 11 }}>{p.headline}</div></td>
+            <tr key={p.id}><td style={td}><a href={`/token/${encodeURIComponent(p.tokenAddress)}`} style={{ color: "inherit", fontWeight: 700 }}>{p.symbol}</a><div style={{ opacity: 0.5, fontSize: 11 }}>{p.headline}</div></td>
               <td style={td}>{ageLabel(p.pickedAt)}</td><td style={td}>{p.verdict?.replace("_", " ") ?? "–"}</td>
               <td style={{ ...td, color: col(r), fontWeight: 600 }}>{f(r)}</td><td style={{ ...td, color: "#3fb950" }}>{f(p.perf?.peakReturnPct)}</td>
               <td style={{ ...td, color: "#f85149" }}>{f(p.perf?.maxDrawdownPct)}</td>

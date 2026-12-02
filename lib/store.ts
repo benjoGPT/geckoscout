@@ -1,11 +1,18 @@
 // Storage layer. Supabase (Postgres) when SUPABASE_URL + SUPABASE_SECRET_KEY are set, local JSON files otherwise.
 // Server-only: the secret key bypasses row-level security, so never import this from a "use client" file.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Pick, Scout } from "./types";
 
+export interface ScoutRun { createdAt: string | null; scouts: Scout[] }
+
 export interface Store {
   latestScouts(): Promise<Scout[]>;
+  /** Latest run including when it happened (for the "agent last ran" heartbeat). */
+  latestRun(): Promise<ScoutRun>;
+  /** Most recent run that contained this token, and the token's scout from it. */
+  findScout(mint: string): Promise<{ createdAt: string | null; scout: Scout } | null>;
+  picksForToken(mint: string): Promise<Pick[]>;
   saveScouts(scouts: Scout[]): Promise<void>;
   loadPicks(): Promise<Pick[]>;
   /** Insert or update ONLY the given picks (by id). Never rewrites the whole table, so concurrent jobs can't clobber each other. */
@@ -22,6 +29,15 @@ const writeJson = (f: string, v: unknown) => { mkdirSync("data", { recursive: tr
 const fileStore: Store = {
   kind: "file",
   async latestScouts() { return readJson<Scout[]>(SCOUTS_FILE, []); },
+  async latestRun() {
+    return { createdAt: existsSync(SCOUTS_FILE) ? statSync(SCOUTS_FILE).mtime.toISOString() : null, scouts: readJson<Scout[]>(SCOUTS_FILE, []) };
+  },
+  async findScout(mint) {
+    const run = await this.latestRun();
+    const scout = run.scouts.find(s => s.pool.tokenAddress === mint);
+    return scout ? { createdAt: run.createdAt, scout } : null;
+  },
+  async picksForToken(mint) { return readJson<Pick[]>(PICKS_FILE, []).filter(p => p.tokenAddress === mint); },
   async saveScouts(s) { writeJson(SCOUTS_FILE, s); },
   async loadPicks() { return readJson<Pick[]>(PICKS_FILE, []); },
   async upsertPicks(changed) {
@@ -43,6 +59,23 @@ function supabaseStore(sb: SupabaseClient): Store {
     async latestScouts() {
       const rows = check(await sb.from("scout_runs").select("scouts").order("created_at", { ascending: false }).limit(1), "latestScouts");
       return (rows?.[0]?.scouts as Scout[]) ?? [];
+    },
+    async latestRun() {
+      const rows = check(await sb.from("scout_runs").select("created_at, scouts").order("created_at", { ascending: false }).limit(1), "latestRun");
+      return { createdAt: (rows?.[0]?.created_at as string) ?? null, scouts: (rows?.[0]?.scouts as Scout[]) ?? [] };
+    },
+    async findScout(mint) {
+      // jsonb containment: runs whose scouts array has an element with this tokenAddress.
+      // Must pass JSON text: a JS array would be sent as a Postgres array literal and never match a jsonb column.
+      const rows = check(await sb.from("scout_runs").select("created_at, scouts")
+        .contains("scouts", JSON.stringify([{ pool: { tokenAddress: mint } }])).order("created_at", { ascending: false }).limit(1), "findScout");
+      const row = rows?.[0];
+      const scout = (row?.scouts as Scout[] | undefined)?.find(s => s.pool.tokenAddress === mint);
+      return row && scout ? { createdAt: row.created_at as string, scout } : null;
+    },
+    async picksForToken(mint) {
+      const rows = check(await sb.from("picks").select("data").eq("token_address", mint).order("picked_at", { ascending: true }), "picksForToken");
+      return (rows ?? []).map(r => r.data as Pick);
     },
     async saveScouts(scouts) {
       check(await sb.from("scout_runs").insert({ scouts }), "saveScouts");

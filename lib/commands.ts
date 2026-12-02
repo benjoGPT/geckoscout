@@ -3,8 +3,7 @@ import { esc } from "./telegram";
 import { store } from "./store";
 import { summarize } from "./stats";
 import { rankScouts, rankScore, RANK_EXPLAINER } from "./scoring";
-
-export const APP_URL = (process.env.APP_URL ?? "https://geckoscout.vercel.app").replace(/\/$/, "");
+import { APP_URL, tokenUrl } from "./config";
 
 const f = (x: number | null, d = 0) => (x == null ? "n/a" : `${x >= 0 ? "+" : ""}${x.toFixed(d)}%`);
 
@@ -14,7 +13,7 @@ export async function handleCommand(text: string): Promise<string | null> {
     const scouts = rankScouts(await store().latestScouts());
     if (!scouts.length) return "No scouts yet.";
     return `<b>Top scouts</b>\n<i>${esc(RANK_EXPLAINER)}</i>\n\n` + scouts.slice(0, 5).map((s, i) =>
-      `${i + 1}. <b>${esc(s.pool.tokenSymbol)}</b> — score <b>${rankScore(s)}</b> (opp ${s.opportunity} / risk ${s.risk})${s.report ? ` · ${esc(s.report.verdict.replace("_", " "))}` : ""}`).join("\n") +
+      `${i + 1}. <a href="${tokenUrl(s.pool.tokenAddress)}"><b>${esc(s.pool.tokenSymbol)}</b></a> — score <b>${rankScore(s)}</b> (opp ${s.opportunity} / risk ${s.risk})${s.report ? ` · ${esc(s.report.verdict.replace("_", " "))}` : ""}`).join("\n") +
       `\n\n<a href="${APP_URL}">Full reports →</a>`;
   }
   if (cmd === "/track") {

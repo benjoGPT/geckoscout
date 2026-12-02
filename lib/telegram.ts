@@ -1,4 +1,5 @@
 import type { Pick, Scout } from "./types";
+import { tokenUrl } from "./config";
 
 const TOKEN = () => process.env.TELEGRAM_BOT_TOKEN ?? "";
 export const CHAT_ID = () => process.env.TELEGRAM_CHAT_ID ?? "";
@@ -35,6 +36,7 @@ export function formatPickAlert(s: Scout): string {
     ...(r?.why_interesting ?? s.highlights).slice(0, 3).map(x => `✅ ${esc(x)}`),
     ...(r?.key_risks ?? s.flags).slice(0, 3).map(x => `⚠️ ${esc(x)}`),
     "",
+    `📊 <a href="${tokenUrl(p.tokenAddress)}"><b>Full report &amp; swap preview →</b></a>`,
     links(p.tokenAddress, p.poolAddress),
     `<code>${esc(p.tokenAddress)}</code>`,
     "<i>Automated analysis, not financial advice. Micro-caps often go to zero.</i>",
@@ -48,7 +50,7 @@ export function formatDeadAlert(p: Pick): string {
     `🚨 <b>${esc(p.symbol)} looks dead</b>`,
     `Return since scout: <b>${pctS(perf.returnPct)}</b> · Liquidity ${usd(p.entryLiquidityUsd)} → ${usd(perf.liquidityUsd)}`,
     `Picked ${esc(p.pickedAt.slice(0, 16).replace("T", " "))} UTC${p.verdict ? ` as ${esc(p.verdict.replace("_", " "))}` : ""}.`,
-    links(p.tokenAddress, p.poolAddress),
+    `<a href="${tokenUrl(p.tokenAddress)}">Pick history →</a> · ` + links(p.tokenAddress, p.poolAddress),
     "<i>Logged to the track record as a loss.</i>",
   ].join("\n");
 }
