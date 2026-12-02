@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Pick, PerfSummary, GroupStats } from "@/lib/types";
-import { VerdictBadge, pct, tone } from "../ui";
+import { TokenIcon, VerdictBadge, useTokenIcons, pct, tone } from "../ui";
 
 const ratio = (x: number | null | undefined) => (x == null ? "–" : `${(x * 100).toFixed(0)}%`);
 const ageLabel = (iso: string) => { const h = (Date.now() - Date.parse(iso)) / 3.6e6; return h < 48 ? `${Math.round(h)}h` : `${(h / 24).toFixed(1)}d`; };
@@ -12,6 +12,7 @@ function Stat({ label, value, cls }: { label: string; value: string; cls?: strin
 
 export default function Performance() {
   const [d, setD] = useState<{ summary: PerfSummary; picks: Pick[] } | null>(null);
+  const icons = useTokenIcons();
   useEffect(() => { fetch("/api/performance").then(r => r.json()).then(setD); }, []);
   if (!d) return <main className="wrap"><div className="page-head"><p className="muted">Loading track record…</p></div></main>;
   const { summary: s, picks } = d, o = s.overall;
@@ -61,7 +62,7 @@ export default function Performance() {
             const st = p.perf?.status ?? "untracked";
             return (
               <tr key={p.id}>
-                <td><a href={`/token/${encodeURIComponent(p.tokenAddress)}`} style={{ fontWeight: 600 }}>{p.symbol}</a>
+                <td><a className="tok-name" href={`/token/${encodeURIComponent(p.tokenAddress)}`} style={{ fontWeight: 600 }}><TokenIcon src={icons[p.tokenAddress]} symbol={p.symbol} size={20} />{p.symbol}</a>
                   {st !== "active" && <span className="bad" style={{ marginLeft: 8, fontSize: 12 }}>{st}</span>}
                   <div className="sub hide-sm">{p.headline}</div></td>
                 <td className="r num muted">{ageLabel(p.pickedAt)}</td>

@@ -26,6 +26,8 @@ export const trendingPools = (duration: "5m" | "1h" | "6h" | "24h" = "1h", page 
 export const newPools = (page = 1) => cg(`${n}/new_pools`, { ...INC, page });
 export const topPools = (page = 1, sort = "h24_volume_usd_desc") => cg(`${n}/pools`, { ...INC, page, sort });
 export const tokenInfo = (mint: string) => cg(`${n}/tokens/${mint}/info`);
+// Up to 30 tokens per call: name, symbol, image_url, etc.
+export const tokensMulti = (mints: string[]) => cg(`${n}/tokens/multi/${mints.join(",")}`);
 export const tokenPools = (mint: string) => cg(`${n}/tokens/${mint}/pools`, INC);
 export const poolOhlcv = (pool: string, tf: "minute" | "hour" | "day" = "hour", aggregate = 1, limit = 168) =>
   cg(`${n}/pools/${pool}/ohlcv/${tf}`, { aggregate, limit, currency: "usd", token: "base" });

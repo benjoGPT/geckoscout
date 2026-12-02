@@ -3,12 +3,13 @@ import { Fragment, useEffect, useState } from "react";
 import type { Scout } from "@/lib/types";
 import AgentHeader, { ago } from "./AgentHeader";
 import SwapPanel from "./SwapPanel";
-import { ScoreBar, VerdictBadge, usd, pct, tone } from "./ui";
+import { ScoreBar, TokenIcon, VerdictBadge, useTokenIcons, usd, pct, tone } from "./ui";
 import { rankScouts, rankScore, RANK_EXPLAINER } from "@/lib/scoring";
 
 export default function Home() {
   const [scouts, setScouts] = useState<Scout[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const icons = useTokenIcons();
   useEffect(() => {
     fetch("/api/scouts").then(r => r.json()).then((s: Scout[]) => setScouts(rankScouts(s))).catch(() => setScouts([]));
   }, []);
@@ -37,7 +38,7 @@ export default function Home() {
                   <a className="row-link" href={`/token/${encodeURIComponent(s.pool.tokenAddress)}`} aria-label={`${s.pool.tokenSymbol}: full report`} />
                   <span className="rank num">{i + 1}</span>
                   <div className="tok">
-                    <div><span className="sym">{s.pool.tokenSymbol}</span><span className="pair">{quote ? `/ ${quote} · ` : ""}{s.pool.dex}</span></div>
+                    <div className="tok-name"><TokenIcon src={icons[s.pool.tokenAddress]} symbol={s.pool.tokenSymbol} size={22} /><span className="sym">{s.pool.tokenSymbol}</span><span className="pair">{quote ? `/ ${quote} · ` : ""}{s.pool.dex}</span></div>
                     {s.report && <div className="hl hide-sm-row">{s.report.headline}</div>}
                   </div>
                   {s.report && <div className="hl-m">{s.report.headline}</div>}

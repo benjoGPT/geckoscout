@@ -37,7 +37,7 @@ export function SiteHeader() {
         </div>
         <nav className="nav" aria-label="Main">
           <a href="/" aria-current={cur("/")}>Scouts</a>
-          <a href="/performance" aria-current={cur("/performance")}>Track record</a>
+          <a href="/performance" aria-current={cur("/performance")}><span className="long">Track record</span><span className="short">Record</span></a>
         </nav>
         <ThemeToggle />
         <WalletMultiButton />
@@ -110,3 +110,27 @@ export const usd = (n: number | null | undefined) =>
   n == null ? "–" : n >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `$${Math.round(n / 1e3)}K` : `$${n.toPrecision(3)}`;
 export const pct = (x: number | null | undefined, d = 0) => (x == null ? "–" : `${x >= 0 ? "+" : ""}${x.toFixed(d)}%`);
 export const tone = (x: number | null | undefined) => (x == null ? "muted" : x >= 0 ? "good" : "bad");
+
+// ---------- Token logos ----------
+let iconsReq: Promise<Record<string, string | null>> | null = null;
+/** Logos for all tokens on the site, fetched once per page load and shared by every TokenIcon. */
+export function useTokenIcons() {
+  const [icons, setIcons] = useState<Record<string, string | null>>({});
+  useEffect(() => {
+    iconsReq ??= fetch("/api/icons").then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+    let live = true;
+    iconsReq.then(m => { if (live) setIcons(m); });
+    return () => { live = false; };
+  }, []);
+  return icons;
+}
+
+/** Round token logo; falls back to the symbol's first letter when there's no image or it fails to load. */
+export function TokenIcon({ src, symbol, size = 24 }: { src?: string | null; symbol: string; size?: number }) {
+  const [broken, setBroken] = useState(false);
+  const style = { width: size, height: size, fontSize: Math.round(size * 0.42) };
+  return src && !broken
+    // eslint-disable-next-line @next/next/no-img-element
+    ? <img className="tok-icon" src={src} alt="" width={size} height={size} style={style} referrerPolicy="no-referrer" loading="lazy" onError={() => setBroken(true)} />
+    : <span className="tok-icon tok-icon-fallback" style={style} aria-hidden="true">{symbol.slice(0, 1).toUpperCase()}</span>;
+}

@@ -7,7 +7,7 @@ import type { TokenLinks } from "@/lib/discovery";
 import type { ThesisCheck } from "@/lib/thesis";
 import { rankScore } from "@/lib/scoring";
 import SwapPanel from "../../SwapPanel";
-import { Meter, VerdictBadge, usd, pct, tone, VERDICT } from "../../ui";
+import { Meter, TokenIcon, VerdictBadge, useTokenIcons, usd, pct, tone, VERDICT } from "../../ui";
 
 const PriceChart = dynamic(() => import("../../PriceChart"), { ssr: false, loading: () => <div className="chart"><div className="chart-box"><div className="chart-msg">Loading chart…</div></div></div> });
 
@@ -67,6 +67,7 @@ export default function TokenPage() {
   const [err, setErr] = useState("");
   const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<Tab>("analysis");
+  const icons = useTokenIcons();
 
   useEffect(() => {
     fetch(`/api/token/${encodeURIComponent(mint)}`).then(async r => { const j = await r.json(); if (!r.ok) setErr(j.error ?? "Not found"); else setD(j); });
@@ -124,10 +125,7 @@ export default function TokenPage() {
       {/* Identity */}
       <header className="tk-head">
         <div className="tk-id">
-          {links?.image
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img className="tk-icon" src={links.image} alt="" width={40} height={40} referrerPolicy="no-referrer" />
-            : <span className="tk-icon tk-icon-fallback" aria-hidden="true">{symbol.slice(0, 1)}</span>}
+          <TokenIcon src={links?.image ?? icons[mint]} symbol={symbol} size={40} />
           <div>
             <div className="tk-name"><h1>{symbol}</h1>{quote && <span className="tk-pair">/ {quote}</span>}<VerdictBadge verdict={verdict} /></div>
             <div className="tk-meta">
