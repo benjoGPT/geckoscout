@@ -62,6 +62,39 @@ export function SiteHeader() {
   );
 }
 
+const BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME?.replace(/^@/, "");
+const REPO = "https://github.com/benjoGPT/geckoscout";
+
+/** One footer for every page: what this is, where to go next, and the disclaimer. */
+export function SiteFooter() {
+  const ext = { target: "_blank", rel: "noopener noreferrer" } as const;
+  return (
+    <footer className="site-footer">
+      <div className="wrap">
+        <div className="foot-grid">
+          <div className="foot-about">
+            <b>GeckoScout</b>
+            <p>An autonomous AI agent that scouts long-tail Solana tokens with CoinGecko data and keeps a public record of every call. Built by <a href="https://benjobuilds.com" {...ext}>@benjobuilds</a> for the Long Tail Solana hackathon.</p>
+          </div>
+          <nav className="foot-col" aria-label="App">
+            <span>App</span>
+            <a href="/">Latest scouts</a>
+            <a href="/performance">Track record</a>
+            {BOT && <a href={`https://t.me/${BOT}`} {...ext}>Telegram bot</a>}
+          </nav>
+          <nav className="foot-col" aria-label="Project">
+            <span>Project</span>
+            <a href={REPO} {...ext}>Source code</a>
+            <a href={`${REPO}/actions/workflows/agent.yml`} {...ext}>Agent runs</a>
+            <a href="https://www.coingecko.com/en/api" {...ext}>Data: CoinGecko API</a>
+          </nav>
+        </div>
+        <p className="foot-legal">Automated analysis, not financial advice. Micro-cap tokens are extremely risky and most go to zero. Never trade more than you can afford to lose. Returns shown are paper returns at the CoinGecko pool price.</p>
+      </div>
+    </footer>
+  );
+}
+
 type Theme = "light" | "dark";
 const currentTheme = (): Theme =>
   (document.documentElement.dataset.theme as Theme | undefined) ?? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import Providers from "./providers";
-import { SiteHeader } from "./ui";
+import { SiteHeader, SiteFooter } from "./ui";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -23,6 +23,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
         <Providers>
           <SiteHeader />
           {children}
+          <SiteFooter />
         </Providers>
       </body>
     </html>

@@ -278,7 +278,21 @@ table.data a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .page-head .lead { color: var(--text-2); max-width: 720px; margin-top: 12px; font-size: 15px; }
 .back { display: inline-block; color: var(--muted); font-size: 13px; margin-bottom: 18px; }
 .back:hover { color: var(--text); }
-.footer { margin-top: 72px; padding: 24px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.site-footer { margin-top: 24px; border-top: 1px solid var(--line); padding: 40px 0 48px; font-size: 13px; color: var(--muted); }
+.foot-grid { display: grid; grid-template-columns: minmax(0, 2fr) 1fr 1fr; gap: 32px; }
+.foot-about b { color: var(--text); font-weight: 600; font-size: 14px; }
+.foot-about p { margin: 8px 0 0; max-width: 46ch; line-height: 1.55; }
+.foot-about a, .foot-col a { color: var(--text-2); text-decoration: none; }
+.foot-about a:hover, .foot-col a:hover { color: var(--text); }
+.foot-col { display: flex; flex-direction: column; gap: 8px; }
+.foot-col span { color: var(--text); font-weight: 500; margin-bottom: 2px; }
+.foot-legal { margin: 32px 0 0; padding-top: 20px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.55; }
+@media (max-width: 600px) {
+  .site-footer { margin-top: 16px; padding: 32px 0 40px; }
+  body:has(.tk-dock) .site-footer { padding-bottom: 112px; }
+  .foot-grid { grid-template-columns: 1fr 1fr; gap: 24px; }
+  .foot-about { grid-column: 1 / -1; }
+}
 
 /* ---------- Token page: exchange layout ---------- */
 .tk { padding-top: 28px; }
@@ -574,7 +588,7 @@ table.data a:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* ---------- Token page on phones and small tablets ---------- */
 .tab-m, .tk-dock { display: none; }
 @media (max-width: 959px) {
-  .tk { padding-bottom: 84px; }
+  .tk { padding-bottom: 24px; }
   .tk-trade, .tk-feed { display: none; }
   .tabs button.tab-m { display: inline-block; }
   .tk-dock {
@@ -687,3 +701,10 @@ table.data a:hover { text-decoration: underline; text-underline-offset: 3px; }
   .toolbar .chips { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 24px; }
   .wallet-adapter-button.wallet-adapter-button-trigger { height: 34px; padding: 0 12px; font-size: 13px; }
 }
+
+/* Sortable table headers: the header text is a button; the active column shows its direction. */
+th .th-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: inherit; font: inherit; }
+th .th-sort:hover { color: var(--text); }
+th .th-sort:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
+th[aria-sort] .th-sort { color: var(--text); }
+th .th-sort i { font-style: normal; font-size: 10px; opacity: .8; }

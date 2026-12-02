@@ -60,11 +60,26 @@ function CheckpointChart({ m }: { m: PerfSummary["checkpointMedians"] }) {
 }
 
 type PickFilter = "all" | "active" | "dead";
+type SortKey = "age" | "score" | "return" | "vsSol";
+type Sort = { key: SortKey; desc: boolean };
+
+/** A header cell whose label sorts the table. Clicking the active column flips the direction. */
+function SortTh({ k, sort, setSort, className, title, children }: { k: SortKey; sort: Sort; setSort: (s: Sort) => void; className?: string; title?: string; children: React.ReactNode }) {
+  const on = sort.key === k;
+  return (
+    <th className={className} title={title} aria-sort={on ? (sort.desc ? "descending" : "ascending") : undefined}>
+      <button type="button" className="th-sort" onClick={() => setSort({ key: k, desc: on ? !sort.desc : k !== "age" })}>
+        {children}{on && <i aria-hidden="true">{sort.desc ? "▼" : "▲"}</i>}
+      </button>
+    </th>
+  );
+}
 
 export default function Performance() {
   const [d, setD] = useState<{ summary: PerfSummary; picks: Pick[] } | null>(null);
   const [groupBy, setGroupBy] = useState<GroupKey>("score");
   const [filter, setFilter] = useState<PickFilter>("all");
+  const [sort, setSort] = useState<Sort>({ key: "age", desc: false });
   const icons = useTokenIcons();
   useEffect(() => { fetch("/api/performance").then(r => r.json()).then(setD); }, []);
   if (!d) return <main className="wrap"><div className="page-head"><p className="muted">Loading track record…</p></div></main>;
@@ -72,7 +87,15 @@ export default function Performance() {
   const grp = GROUPS.find(g => g.key === groupBy)!;
   const rows = rowsFor(s, groupBy);
   const isDead = (p: Pick) => p.perf?.status === "dead" || p.perf?.status === "missing";
-  const shown = picks.filter(p => filter === "all" || (filter === "dead" ? isDead(p) : p.perf?.status === "active"));
+  const exVsSol = (p: Pick) => { const r = effectiveReturn(p), sol = p.perf?.solReturnPct; return r != null && sol != null ? r - sol : null; };
+  const sortVal: Record<SortKey, (p: Pick) => number | null> = {
+    age: p => -Date.parse(p.pickedAt), score: scoreOf, return: p => effectiveReturn(p), vsSol: exVsSol,
+  };
+  // Picks with no number yet (too new to price) always sink to the bottom, whichever way the column is sorted.
+  const shown = picks.filter(p => filter === "all" || (filter === "dead" ? isDead(p) : p.perf?.status === "active"))
+    .map(p => ({ p, v: sortVal[sort.key](p) }))
+    .sort((a, b) => a.v == null ? (b.v == null ? 0 : 1) : b.v == null ? -1 : (sort.desc ? b.v - a.v : a.v - b.v))
+    .map(x => x.p);
   const deadCount = picks.filter(isDead).length;
 
   return (
@@ -125,10 +148,15 @@ export default function Performance() {
       </div>
       <div className="table-wrap">
         <table className="data picks-table">
-          <thead><tr><th>Token</th><th className="r" title={SCORE_NAME}>Score</th><th className="r">Age</th><th className="hide-sm">Verdict</th><th className="r">Return</th><th className="r hide-sm">Peak</th><th className="r hide-sm">Drawdown</th><th className="r">vs SOL</th></tr></thead>
+          <thead><tr><th>Token</th>
+            <SortTh k="score" sort={sort} setSort={setSort} className="r" title={SCORE_NAME}>Score</SortTh>
+            <SortTh k="age" sort={sort} setSort={setSort} className="r" title="Time since the pick">Age</SortTh>
+            <th className="hide-sm">Verdict</th>
+            <SortTh k="return" sort={sort} setSort={setSort} className="r">Return</SortTh>
+            <th className="r hide-sm">Peak</th><th className="r hide-sm">Drawdown</th>
+            <SortTh k="vsSol" sort={sort} setSort={setSort} className="r">vs SOL</SortTh></tr></thead>
           <tbody>{shown.map(p => {
-            const r = effectiveReturn(p), sol = p.perf?.solReturnPct;
-            const ex = r != null && sol != null ? r - sol : null;
+            const r = effectiveReturn(p), ex = exVsSol(p);
             const st = p.perf?.status ?? "untracked", sc = scoreOf(p);
             return (
               <tr key={p.id}>
@@ -150,7 +178,6 @@ export default function Performance() {
       </div>
       {picks.length === 0 && <p className="muted">No picks yet. Run <code>npm run scout</code>, then <code>npm run track</code>.</p>}
       {picks.length > 0 && !shown.length && <p className="muted">No picks match this filter.</p>}
-      <p className="footer">Paper returns at the CoinGecko pool price. Not financial advice.</p>
     </main>
   );
 }

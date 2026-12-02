@@ -388,7 +388,6 @@ export default function TokenPage() {
       </div>
       </div>
 
-      <p className="footer">Automated analysis, not financial advice. Micro-cap tokens are extremely risky; most go to zero.</p>
 
       {/* Phones: a docked bar with the score and a Trade button that opens the order panel as a bottom sheet. */}
       <div className="tk-dock">

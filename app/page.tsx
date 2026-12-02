@@ -119,7 +119,6 @@ export default function Home() {
           ))}
         </div>
       )}
-      <p className="footer">Automated analysis, not financial advice. Micro-cap tokens are extremely risky and most go to zero. Never trade more than you can afford to lose.</p>
     </main>
   );
 }
