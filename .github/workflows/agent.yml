@@ -12,7 +12,7 @@ name: GeckoScout agent
 # GitHub can delay scheduled runs; a delay that crosses the hour can skip/shift one run when the interval is > 1.
 on:
   schedule:
-    - cron: "17 * * * *"   # scout candidate
+    - cron: "17 * * * *"   # scout candidate (owner)
     - cron: "47 * * * *"   # track candidate
   workflow_dispatch:
     inputs:
