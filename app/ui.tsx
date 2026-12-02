@@ -3,8 +3,10 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import logo from "./logo.png";
 import wordmark from "./wordmark.png";
+import wordmarkLight from "./wordmark-light.png";
 
 // Wallet button touches window; load client-only to avoid hydration mismatch.
 const WalletMultiButton = dynamic(() => import("@solana/wallet-adapter-react-ui").then(m => m.WalletMultiButton), { ssr: false });
@@ -20,16 +22,45 @@ export function SiteHeader() {
     <header className="site-header">
       <div className="wrap bar">
         <div className="brand">
-          <a href="/" aria-label="GeckoScout home"><Image src={wordmark} alt="GeckoScout" className="wordmark" priority /></a>
+          <a href="/" aria-label="GeckoScout home">
+            <Image src={wordmark} alt="GeckoScout" className="wordmark wm-dark" priority />
+            <Image src={wordmarkLight} alt="GeckoScout" className="wordmark wm-light" priority />
+          </a>
           <span className="credit">Built by <a href="https://benjobuilds.com" target="_blank" rel="noopener">@benjobuilds</a></span>
         </div>
         <nav className="nav" aria-label="Main">
           <a href="/" aria-current={cur("/")}>Scouts</a>
           <a href="/performance" aria-current={cur("/performance")}>Track record</a>
         </nav>
+        <ThemeToggle />
         <WalletMultiButton />
       </div>
     </header>
+  );
+}
+
+type Theme = "light" | "dark";
+const currentTheme = (): Theme =>
+  (document.documentElement.dataset.theme as Theme | undefined) ?? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+
+/** Light/dark switch. Starts from the OS setting; a click is remembered (see the inline script in layout.tsx). */
+export function ThemeToggle() {
+  const [theme, setTheme] = useState<Theme | null>(null);
+  useEffect(() => { setTheme(currentTheme()); }, []);
+  const flip = () => {
+    const next: Theme = currentTheme() === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("theme", next); } catch {}
+    setTheme(next);
+    window.dispatchEvent(new Event("themechange"));
+  };
+  const label = theme === "light" ? "Switch to dark mode" : "Switch to light mode";
+  return (
+    <button className="theme-toggle" onClick={flip} aria-label={label} title={label}>
+      {theme === "light"
+        ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
+        : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>}
+    </button>
   );
 }
 
@@ -59,7 +90,7 @@ export function ScoreBar({ value }: { value: number }) {
 export function Meter({ label, value, kind }: { label: string; value: number; kind: "score" | "opp" | "risk" }) {
   const v = Math.max(0, Math.min(100, Math.round(value)));
   const color = kind === "risk" ? (v >= 50 ? "var(--bad)" : v >= 35 ? "var(--warn)" : "var(--good)")
-    : kind === "opp" ? "var(--good)" : "linear-gradient(90deg, var(--brand-deep), var(--brand))";
+    : kind === "opp" ? "var(--good)" : "var(--brand)";
   return (
     <div className="meter" role="img" aria-label={`${label} ${v} out of 100${kind === "risk" ? " (lower is safer)" : ""}`}>
       <div className="top" aria-hidden="true"><span>{label}</span><b className="num">{v}</b></div>

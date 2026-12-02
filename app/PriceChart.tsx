@@ -8,6 +8,13 @@ interface Entry { at: string; price: number; label: string }
 const TFS = ["15m", "1h", "4h", "1d"] as const;
 type Tf = (typeof TFS)[number];
 
+// Chart colours come from the CSS theme tokens so light and dark mode both work.
+function palette() {
+  const css = getComputedStyle(document.documentElement), v = (n: string) => css.getPropertyValue(n).trim();
+  return { text: v("--muted"), line: v("--line"), strong: v("--line-strong"), panel: v("--panel"), good: v("--good"), bad: v("--bad"), brand: v("--brand") };
+}
+const alpha = (hex: string, a: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? hex + a : hex);
+
 // Enough decimals for micro-cap prices (e.g. $0.00001234).
 function precisionFor(p: number) {
   if (!(p > 0)) return 4;
@@ -20,6 +27,31 @@ export default function PriceChart({ mint, entries }: { mint: string; entries: E
   const series = useRef<{ c: ISeriesApi<"Candlestick">; v: ISeriesApi<"Histogram"> } | null>(null);
   const [tf, setTf] = useState<Tf>("1h");
   const [state, setState] = useState<"loading" | "ready" | "empty" | "error">("loading");
+  const data = useRef<{ cs: Candle[]; markers: SeriesMarker<Time>[] } | null>(null);
+
+  // (Re)colour everything from the current theme; called on create, on data load and when the theme flips.
+  function applyTheme() {
+    if (!chart.current || !series.current) return;
+    const p = palette();
+    chart.current.applyOptions({
+      layout: { textColor: p.text },
+      grid: { vertLines: { color: alpha(p.line, "80") }, horzLines: { color: alpha(p.line, "b0") } },
+      crosshair: { vertLine: { color: p.strong, labelBackgroundColor: p.strong }, horzLine: { color: p.strong, labelBackgroundColor: p.strong } },
+    });
+    series.current.c.applyOptions({ upColor: p.good, downColor: p.bad, wickUpColor: p.good, wickDownColor: p.bad });
+    if (data.current) {
+      const { cs, markers } = data.current;
+      series.current.v.setData(cs.map(k => ({ time: k.time as UTCTimestamp, value: k.volume, color: alpha(k.close >= k.open ? p.good : p.bad, "59") })));
+      series.current.c.setMarkers(markers.map(m => ({ ...m, color: p.brand })));
+    }
+  }
+  useEffect(() => {
+    const mq = matchMedia("(prefers-color-scheme: light)");
+    const on = () => applyTheme();
+    window.addEventListener("themechange", on); mq.addEventListener("change", on);
+    return () => { window.removeEventListener("themechange", on); mq.removeEventListener("change", on); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Create the chart once.
   useEffect(() => {
@@ -28,19 +60,17 @@ export default function PriceChart({ mint, entries }: { mint: string; entries: E
       if (disposed || !box.current) return;
       const c = createChart(box.current, {
         autoSize: true,
-        layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#7d8899", fontFamily: "var(--font-geist-mono), ui-monospace, monospace", fontSize: 11 },
-        grid: { vertLines: { color: "rgba(255,255,255,0.03)" }, horzLines: { color: "rgba(255,255,255,0.04)" } },
+        layout: { background: { type: ColorType.Solid, color: "transparent" }, fontFamily: "var(--font-geist-mono), ui-monospace, monospace", fontSize: 11 },
         rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.26 } },
         timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4 },
-        crosshair: { mode: CrosshairMode.Normal, vertLine: { color: "#34405a", labelBackgroundColor: "#1a2130" }, horzLine: { color: "#34405a", labelBackgroundColor: "#1a2130" } },
+        crosshair: { mode: CrosshairMode.Normal },
         handleScroll: { vertTouchDrag: false },
       });
-      const candles = c.addCandlestickSeries({
-        upColor: "#3fcf6e", downColor: "#ff5c5c", borderVisible: false, wickUpColor: "#3fcf6e", wickDownColor: "#ff5c5c",
-      });
+      const candles = c.addCandlestickSeries({ borderVisible: false });
       const vol = c.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
       c.priceScale("vol").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
       chart.current = c; series.current = { c: candles, v: vol };
+      applyTheme();
     });
     return () => { disposed = true; chart.current?.remove(); chart.current = null; series.current = null; };
   }, []);
@@ -63,7 +93,6 @@ export default function PriceChart({ mint, entries }: { mint: string; entries: E
       // The volume pane sits under the candles; never label that empty space with negative prices.
       chart.current.applyOptions({ localization: { priceFormatter: (v: number) => (v < 0 ? "" : v.toFixed(precision)) } });
       series.current.c.setData(cs.map(k => ({ time: k.time as UTCTimestamp, open: k.open, high: k.high, low: k.low, close: k.close })));
-      series.current.v.setData(cs.map(k => ({ time: k.time as UTCTimestamp, value: k.volume, color: k.close >= k.open ? "rgba(63,207,110,0.35)" : "rgba(255,92,92,0.35)" })));
       // Mark each GeckoScout pick on the candle it falls in.
       const markers: SeriesMarker<Time>[] = [];
       for (const e of entries) {
@@ -71,9 +100,10 @@ export default function PriceChart({ mint, entries }: { mint: string; entries: E
         if (t < cs[0].time) continue;
         let bar = cs[0];
         for (const k of cs) { if (k.time <= t) bar = k; else break; }
-        markers.push({ time: bar.time as UTCTimestamp, position: "belowBar", color: "#2ee6c4", shape: "arrowUp", text: "Pick" });
+        markers.push({ time: bar.time as UTCTimestamp, position: "belowBar", color: "", shape: "arrowUp", text: "Pick" });
       }
-      series.current.c.setMarkers(markers.sort((a, b) => (a.time as number) - (b.time as number)));
+      data.current = { cs, markers: markers.sort((a, b) => (a.time as number) - (b.time as number)) };
+      applyTheme();   // sets volume colours + markers in the current theme
       chart.current.timeScale().fitContent();
       setState("ready");
     };

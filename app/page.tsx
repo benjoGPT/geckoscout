@@ -49,7 +49,7 @@ export default function Home() {
                   <span className="c-liq r num">{usd(s.pool.liquidityUsd)}</span>
                   <span className={`c-ch r num ${tone(ch)}`}>{pct(ch)}</span>
                   <div className="c-trade">
-                    <button className="btn sm" aria-expanded={isOpen} aria-controls={`trade-${id}`} onClick={() => setOpen(isOpen ? null : id)}>
+                    <button className="btn ghost sm" aria-expanded={isOpen} aria-controls={`trade-${id}`} onClick={() => setOpen(isOpen ? null : id)}>
                       {isOpen ? "Close" : "Trade"}
                     </button>
                   </div>
