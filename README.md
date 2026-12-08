@@ -4,36 +4,37 @@
 [![Tests](https://github.com/benjoGPT/geckoscout/actions/workflows/test.yml/badge.svg)](https://github.com/benjoGPT/geckoscout/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**An autonomous AI scout for long-tail Solana tokens that keeps a public, honest record of its own calls.** Every few hours it pulls new and trending pools from the CoinGecko onchain API, scores each token on opportunity *and* risk, has Claude write a plain-English scout report, and logs every pick, including the ones it says to avoid, so anyone can check whether it's any good. Users can act on a scout with a small, capped Jupiter swap from their own wallet, and get Telegram alerts when something clears the bar or a past pick turns into a rug.
+**Rug or Rocket: a daily game on real long-tail Solana tokens, against an AI agent that plays blind.** Each day you get five real tokens frozen at a moment T: the 24h chart up to T, liquidity, holders, buy/sell flow, contract authorities. Names, addresses and dates are hidden and prices are rebased to 100. You call **Rug**, **Rocket** or **Chop** for the next 24 hours, then see what actually happened and whether you beat **the Gecko**, an AI that made its calls from exactly the same data before the day started.
 
-> Built for the Long Tail Solana hackathon (CoinGecko API × Superteam). Tracks: **AI Agents**, Trading, Analytics.
+> Built for the Long Tail Solana hackathon (CoinGecko API × Superteam), **AI Agents** track. No money involved: it's a game.
 
-**Live app:** [geckoscout.xyz](https://geckoscout.xyz) · **Track record:** [geckoscout.xyz/performance](https://geckoscout.xyz/performance) · **Telegram:** [@GeckoScoutBot](https://t.me/GeckoScoutBot) · **Demo video:** `<link>`
+**Play:** [geckoscout.xyz](https://geckoscout.xyz) · **Telegram:** [@GeckoScoutBot](https://t.me/GeckoScoutBot) `/play` · **Demo video:** `<link>`
 
-![GeckoScout home page](docs/screenshots/hero.png)
+## How to play
 
-| Scout cards (hover for the checks behind the score) | Track record |
-|---|---|
-| ![Scout cards](docs/screenshots/home.png) | ![Track record](docs/screenshots/performance.png) |
+1. Open **[geckoscout.xyz](https://geckoscout.xyz)**. Five cards: a candle chart up to T and the numbers a trader would check.
+2. Call each one. 🚀 **Rocket** = +50% or more 24h after T. 💀 **Rug** = −50% or worse, or the pool vanished / liquidity was pulled. 🦀 **Chop** = anything in between.
+3. Lock in (once per day). The reveal shows the 24h after T, the Gecko's call and its reason, a short breakdown of the tells, and a GeckoTerminal link so you can check the token yourself.
+4. Share your grid (right/wrong only, never the answers), check the daily leaderboard and the **season: humans vs the Gecko**.
+5. **Telegram:** `/play` in a DM plays the same set with buttons. In a group, `/play` posts a button that opens the game in a DM (no spoilers) and `/board` ranks just that group. `/season` shows humans vs the Gecko.
+6. **Practice:** past sets are playable at `/?day=YYYY-MM-DD` (not on the leaderboard).
 
-| Token page: live chart, GeckoScout Score, capped trade panel | On a phone | Trade sheet |
+## Why it's an agent, not a quiz
+
+Nobody curates anything by hand. The agent runs on a schedule and decides everything:
+
+| Step | What the agent does | Where |
 |---|---|---|
-| ![Token page](docs/screenshots/token.png) | <img src="docs/screenshots/phone-token.png" alt="Token page on a phone" width="220"> | <img src="docs/screenshots/phone-trade.png" alt="Trade sheet on a phone" width="220"> |
+| **Freeze** | Every scout run it pulls new/trending pools from the CoinGecko onchain API, enriches the top 40 (token info, holders, authorities, trades, holder trend) and freezes each one at T with a 15-minute chart cut off at T. Tokens die and pools vanish, so it can't rely on fetching history later. | `lib/gameagent.ts` `snapshotLive` |
+| **Judge** | 24h later it re-prices every frozen token and labels it rug / rocket / chop. A vanished pool or pulled liquidity is a rug, never dropped. | `resolvePending`, `lib/game.ts` `resolveOutcome` |
+| **Curate** | Each day it picks five: a random but balanced mix (max 3 of one outcome, at least 2 kinds), one per token, no repeats within two weeks, so "always say Chop" doesn't work. | `pickDailySet` |
+| **Play blind** | The Gecko (Claude) calls each token from the anonymised view only: the same JSON the player's screen is built from. No name, no date, no outcome. Calls are made the day before the set goes live. | `lib/gecko.ts` `geckoCall` |
+| **Explain** | A separate call, with the outcome known, writes the breakdown of the tells. Shown only after you lock in. | `breakdown` |
+| **Learn** | After each day it writes a lesson from its own misses into a public notebook, and reads its latest five before its next calls. The season table shows whether that helps. | `lesson`, `notebookOf` |
 
-<sub>Screenshots are from a local build with sample data; live market panels (chart, trades, price impact) are filled with mock data. The real thing is at [geckoscout.xyz](https://geckoscout.xyz).</sub>
+**Leak-proofing** (tested in `tests/game.test.ts`): the puzzle view contains no mint, pool, symbol, name, date, timestamp or absolute price; chart times are relative to T; figures are rounded to 2 significant figures; only candles that had *closed* by T are included; today's outcomes, the Gecko's calls and the breakdowns only leave the server for a player who has already locked in.
 
-## Try it in 2 minutes
-
-1. **[geckoscout.xyz](https://geckoscout.xyz)**: the latest scout run as cards, ranked by the **GeckoScout Score** (🟢 Strong 60+, 🟡 Fair 45–59, 🔴 Weak under 45). Hover a card for the headline and the checks behind the score; tokens that fail the quality gate sit under "Screened out". The hero shows when the agent last ran.
-2. **Click any token** for its full report: live chart with the entry marked, whether the call is still holding up, recent trades and buy/sell flow, holder and authority checks, price impact by trade size, and a swap preview. No wallet is needed to preview; the preview checks the Jupiter fill against CoinGecko's *live* pool price.
-3. **[/performance](https://geckoscout.xyz/performance)**: every pick since launch, scored against simply holding SOL, broken down by GeckoScout Score band, Claude's verdict and the quality gate, plus the median return at +1h, +6h, +24h, +72h and +7d. Picks count once they're 24h old.
-4. **Telegram:** message [@GeckoScoutBot](https://t.me/GeckoScoutBot) `/top`, `/token SYMBOL`, `/check SYMBOL`, `/recent`, `/gate` or `/track`. `/watch SYMBOL` messages you when a token weakens, breaks, recovers or moves 20%+ (checked on each tracking run; `/watchlist`, `/unwatch`). Commands are open to everyone, rate-limited per chat.
-5. **Check it's really autonomous:** the [scheduled runs](https://github.com/benjoGPT/geckoscout/actions/workflows/agent.yml?query=event%3Aschedule) on GitHub Actions. Nobody presses a button.
-6. **Check the maths:** `npm test` runs the unit tests for the track-record rules, ranking and swap safety checks (no keys needed).
-
-**Track-record status:** the agent started logging picks on 2 Dec 2026. Until there are a few days of matured picks, treat the numbers as anecdotes; the page labels small samples.
-
----
+Under the game sits the original GeckoScout scout engine (below): it's what discovers and enriches the tokens. Its scout list and track record are still at [/scouts](https://geckoscout.xyz/scouts) and [/performance](https://geckoscout.xyz/performance).
 
 ## The problem
 
@@ -68,6 +69,9 @@ flowchart LR
 
 | Path | What lives there |
 |---|---|
+| `lib/game.ts` | Rug or Rocket rules: outcomes, anonymised view, daily curation, scoring, season (pure, tested) |
+| `lib/gameagent.ts` · `lib/gecko.ts` | The game agent loop (freeze, judge, curate) and the Gecko's Claude calls |
+| `lib/play.ts` · `lib/tgame.ts` | Game API (answers gated until lock-in) and the Telegram game |
 | `lib/coingecko.ts` | API client (auth, retry/backoff) |
 | `lib/discovery.ts` | Feed merging, dedupe, filters, token enrichment |
 | `lib/scoring.ts` | Deterministic opportunity/risk scores, GeckoScout Score and bands, flags |
