@@ -147,3 +147,13 @@ test("input checks: names, player ids and answers", () => {
   assert.equal(parseAnswers(["rug", "moon"], 2), null);
   assert.equal(parseAnswers(["rug"], 2), null);
 });
+
+import { notebookOf, type DailySet } from "../lib/game";
+
+test("the Gecko's notebook: newest lessons first, days without misses skipped", () => {
+  const d = (day: string, text: string | null | undefined): DailySet => ({ day, number: 1, roundIds: [], gecko: {}, breakdowns: {}, createdAt: "",
+    ...(text === undefined ? {} : { lesson: { text, misses: text ? 2 : 0, model: "", at: "" } }) });
+  const sets = [d("2026-12-08", "Trust holder trend over 1h flow"), d("2026-12-10", "Mint authority active means rug"), d("2026-12-09", null), d("2026-12-11", undefined)];
+  assert.deepEqual(notebookOf(sets), ["Mint authority active means rug", "Trust holder trend over 1h flow"]);
+  assert.equal(notebookOf(sets, 1).length, 1);
+});

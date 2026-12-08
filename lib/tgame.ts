@@ -164,6 +164,9 @@ export async function seasonText(): Promise<string> {
     `Gecko right <b>${pctOf(s.gecko.correct, s.gecko.total)}</b> of the time (${s.gecko.correct}/${s.gecko.total})`,
     `Humans right <b>${pctOf(s.humans.correct, s.humans.total)}</b> of the time (${s.humans.correct}/${s.humans.total})`,
     GAP,
+    s.notebook[0] && GAP,
+    s.notebook[0] && `📓 <b>Gecko's notebook</b> (#${s.notebook[0].number}): <i>${esc(s.notebook[0].text ?? "No misses that day.")}</i>`,
+    GAP,
     s.top.length > 0 && "<b>Top players</b>",
     ...s.top.slice(0, 5).map((p, i) => `${i + 1}. ${esc(p.name)} · ${p.correct} right in ${p.played} day${p.played === 1 ? "" : "s"}`),
   );

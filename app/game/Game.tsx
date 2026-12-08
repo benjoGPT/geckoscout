@@ -7,7 +7,7 @@ import {
   OUTCOME_EMOJI, OUTCOME_LABEL, RULES, scorePlay, shareText,
   type Outcome, type PuzzleToken, type RevealToken, type Breakdown, type GeckoCall,
 } from "@/lib/game";
-import type { Board, SetView } from "@/lib/play";
+import type { Board, NotebookEntry, SetView } from "@/lib/play";
 import type { Season } from "@/lib/game";
 
 const ORDER: Outcome[] = ["rug", "chop", "rocket"];
@@ -49,7 +49,7 @@ export default function Game({ day }: { day: string | null }) {
   const [board, setBoard] = useState<Board | null>(null);
   const [archive, setArchive] = useState<{ day: string; number: number }[]>([]);
   const [copied, setCopied] = useState(false);
-  const [season, setSeason] = useState<Season | null>(null);
+  const [season, setSeason] = useState<(Season & { notebook: NotebookEntry[] }) | null>(null);
   const pid = useMemo(() => (typeof window === "undefined" ? "" : playerId()), []);
 
   const loadBoard = useCallback((d: string) => {
@@ -290,7 +290,7 @@ function Leaderboard({ b }: { b: Board }) {
   );
 }
 
-function SeasonView({ s }: { s: Season }) {
+function SeasonView({ s }: { s: Season & { notebook: NotebookEntry[] } }) {
   const pctOf = (a: number, b: number) => (b ? Math.round((a / b) * 100) : null);
   const g = pctOf(s.gecko.correct, s.gecko.total), h = pctOf(s.humans.correct, s.humans.total);
   return (
@@ -318,6 +318,13 @@ function SeasonView({ s }: { s: Season }) {
           ))}
         </tbody>
       </table>
+      {s.notebook.length > 0 && (
+        <div className="g-notebook">
+          <h3>📓 The Gecko&apos;s notebook</h3>
+          <p className="small muted">After each day it writes a lesson from its misses, and reads its latest five before its next calls.</p>
+          <ul>{s.notebook.map(n => <li key={n.day}><span className="muted num">#{n.number}</span> {n.text ?? <span className="muted">No misses that day.</span>}</li>)}</ul>
+        </div>
+      )}
       {s.top.length > 0 && (
         <p className="small muted">Top players: {s.top.slice(0, 5).map((p, i) => `${i + 1}. ${p.name} (${p.correct} right in ${p.played})`).join(" · ")}</p>
       )}

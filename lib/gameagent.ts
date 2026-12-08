@@ -9,9 +9,9 @@ import { supabase } from "./store";
 import { gameStore } from "./gamestore";
 import {
   addDays, candlesAfter, candlesBefore, dayKey, parseCandles, pickDailySet, puzzleView, resolveOutcome, roundId,
-  setNumber, RULES, SET_SIZE, type DailySet, type GameRound, type Outcome,
+  setNumber, notebookOf, RULES, SET_SIZE, type DailySet, type GameRound, type Outcome,
 } from "./game";
-import { breakdown, geckoCall } from "./gecko";
+import { breakdown, geckoCall, lesson, type Miss } from "./gecko";
 import type { DeepData, PoolSnapshot, Scout, TokenInfo } from "./types";
 
 const H = 3.6e6;
@@ -133,6 +133,20 @@ export async function backfillOnce(now = new Date()): Promise<number> {
 export async function ensureDailySets(now = new Date()): Promise<string[]> {
   const db = gameStore(), log: string[] = [];
   const today = dayKey(now);
+  // 1) The Gecko's notebook: a lesson from its misses on each finished day (last 3 days), before it makes new calls.
+  const past = process.env.ANTHROPIC_API_KEY ? await db.days(addDays(today, -3), addDays(today, -1)) : [];
+  for (const set of past.filter(d => d.lesson == null && Object.values(d.gecko).some(Boolean))) {
+    const rounds = await db.roundsByIds(set.roundIds);
+    const misses: Miss[] = [];
+    rounds.forEach((r, i) => {
+      const g = set.gecko[r.id], o = r.outcome;
+      if (g && o && o.result !== "void" && g.call !== o.result) misses.push({ token: puzzleView(r, i), call: g.call, reason: g.reason, outcome: o.result, returnPct: o.returnPct });
+    });
+    set.lesson = await lesson(misses, now);
+    if (set.lesson) { await db.saveDay(set); log.push(`${set.day}: notebook ${set.lesson.text ? `"${set.lesson.text}"` : "(no misses)"}`); }
+  }
+  const notebook = notebookOf(await db.days(addDays(today, -30), addDays(today, -1)));
+  // 2) Today's and tomorrow's sets.
   for (const day of [today, addDays(today, 1)]) {
     let set = await db.getDay(day);
     if (!set) {
@@ -154,7 +168,7 @@ export async function ensureDailySets(now = new Date()): Promise<string[]> {
       const i = set.roundIds.indexOf(id), r = rounds.find(x => x.id === id);
       if (!r?.outcome) continue;
       const view = puzzleView(r, i);
-      if (!set.gecko[id]) set.gecko[id] = await geckoCall(view, now);   // blind: puzzle view only
+      if (!set.gecko[id]) set.gecko[id] = await geckoCall(view, now, notebook);   // blind: puzzle view + its own notebook
       if (!set.breakdowns[id]) set.breakdowns[id] = await breakdown(view, r.outcome);
     }
     await db.saveDay(set);

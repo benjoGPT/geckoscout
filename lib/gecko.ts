@@ -7,7 +7,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { MODEL } from "./report";
-import { RULES, type Breakdown, type GeckoCall, type PuzzleToken, type RoundOutcome } from "./game";
+import { RULES, type Breakdown, type GeckoCall, type Lesson, type Outcome, type PuzzleToken, type RoundOutcome } from "./game";
 
 const client = new Anthropic();
 
@@ -56,9 +56,13 @@ async function parse<S extends z.ZodTypeAny>(system: string, user: string, schem
   }
 }
 
-/** The blind call. Takes ONLY the anonymised puzzle view. */
-export async function geckoCall(p: PuzzleToken, now = new Date()): Promise<GeckoCall | null> {
-  const out = await parse(CALL_SYSTEM, `<token>\n${JSON.stringify(strip(p))}\n</token>\n\nYour call?`, CallSchema, "medium");
+/**
+ * The blind call. Takes ONLY the anonymised puzzle view, plus the Gecko's own notebook: lessons it wrote about its
+ * past misses. The notebook never contains anything about this token.
+ */
+export async function geckoCall(p: PuzzleToken, now = new Date(), notebook: string[] = []): Promise<GeckoCall | null> {
+  const notes = notebook.length ? `<your_notebook>\nLessons you wrote after past misses, newest first. Use them where they apply; don't force them.\n${notebook.map(l => `- ${l}`).join("\n")}\n</your_notebook>\n\n` : "";
+  const out = await parse(CALL_SYSTEM, `${notes}<token>\n${JSON.stringify(strip(p))}\n</token>\n\nYour call?`, CallSchema, "medium");
   return out ? { ...out, model: MODEL, at: now.toISOString() } : null;
 }
 
@@ -66,4 +70,23 @@ export async function breakdown(p: PuzzleToken, o: RoundOutcome): Promise<Breakd
   const after = { result: o.result, reason: o.reason, return_at_24h_pct: o.returnPct, best_pct: o.peakPct, worst_pct: o.troughPct };
   const out = await parse(BREAKDOWN_SYSTEM, `<before>\n${JSON.stringify(strip(p))}\n</before>\n<after>\n${JSON.stringify(after)}\n</after>\n\nWrite the breakdown.`, BreakdownSchema, "low");
   return out ? { ...out, model: MODEL } : null;
+}
+
+const LessonSchema = z.object({
+  lesson: z.string().describe("One rule of thumb for future calls, max 25 words, about which signals to weigh differently. No token names."),
+});
+const LESSON_SYSTEM = `You are the Gecko, an AI that plays Rug or Rocket. A day is over and you missed some calls.
+${RULES_TEXT}
+Write ONE short, general lesson for your notebook that would have helped on these misses, and that should still hold for
+future tokens. Be specific about which signal to weigh differently. If the misses look like pure noise, say that instead.`;
+
+export interface Miss { token: PuzzleToken; call: Outcome; reason: string; outcome: Outcome; returnPct: number | null }
+
+/** After a finished day: one lesson from the misses. Called with no misses, it returns a "no misses" entry without Claude. */
+export async function lesson(misses: Miss[], now = new Date()): Promise<Lesson | null> {
+  if (!misses.length) return { text: null, misses: 0, model: MODEL, at: now.toISOString() };
+  const rows = misses.map(m => ({ stats: m.token.stats, chart_change_to_T_pct: m.token.chart.length ? Math.round((100 / m.token.chart[0].c - 1) * 100) : null,
+    your_call: m.call, your_reason: m.reason, actual: m.outcome, return_at_24h_pct: m.returnPct == null ? null : Math.round(m.returnPct) }));
+  const out = await parse(LESSON_SYSTEM, `<misses>\n${JSON.stringify(rows)}\n</misses>\n\nYour lesson?`, LessonSchema, "medium");
+  return out ? { text: out.lesson, misses: misses.length, model: MODEL, at: now.toISOString() } : null;
 }

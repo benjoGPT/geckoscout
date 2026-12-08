@@ -227,6 +227,13 @@ export function pickDailySet(rounds: GameRound[], day: string, avoidMints: Set<s
 export interface GeckoCall { call: Outcome; confidence: "low" | "medium" | "high"; reason: string; model: string; at: string }
 export interface Breakdown { headline: string; tells: string[]; hindsight: string; model: string }
 
+/** One entry in the Gecko's notebook: what it learned from its misses on a finished day. */
+export interface Lesson { text: string | null; misses: number; model: string; at: string }
+
+/** The notebook the Gecko reads before its next calls: its latest lessons (days with misses only), newest first. */
+export const notebookOf = (sets: DailySet[], n = 5): string[] =>
+  [...sets].sort((a, b) => b.day.localeCompare(a.day)).map(s => s.lesson?.text).filter((t): t is string => !!t).slice(0, n);
+
 export interface DailySet {
   day: string;                         // YYYY-MM-DD (UTC)
   number: number;                      // #1, #2...
@@ -234,6 +241,7 @@ export interface DailySet {
   gecko: Record<string, GeckoCall | null>;      // the AI's blind call per round (made from the puzzle view only)
   breakdowns: Record<string, Breakdown | null>; // written with the outcome known; shown only after the reveal
   truth?: Outcome[];                   // outcomes in slot order (server-side only; used for season stats)
+  lesson?: Lesson | null;              // the Gecko's note to itself after the day is over
   createdAt: string;
 }
 

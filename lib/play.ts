@@ -104,8 +104,9 @@ export async function archive(now = new Date(), days = 30): Promise<{ day: strin
   return (await gameStore().days(addDays(today, -days), addDays(today, -1))).reverse().map(d => ({ day: d.day, number: d.number }));
 }
 
-/** Humans vs the Gecko over every finished day (today is left out until it's over). */
-export async function season(now = new Date()): Promise<Season> {
+export interface NotebookEntry { day: string; number: number; text: string | null; misses: number }
+/** Humans vs the Gecko over every finished day (today is left out until it's over), plus the Gecko's notebook. */
+export async function season(now = new Date()): Promise<Season & { notebook: NotebookEntry[] }> {
   const db = gameStore(), yesterday = addDays(dayKey(now), -1);
   const sets = await db.days(GAME_EPOCH, yesterday);
   const withTruth = [];
@@ -114,5 +115,7 @@ export async function season(now = new Date()): Promise<Season> {
     if (!truth?.length) truth = (await db.roundsByIds(set.roundIds)).map(r => r.outcome?.result).filter((o): o is Outcome => !!o && o !== "void");
     if (truth.length === set.roundIds.length) withTruth.push({ set, truth });
   }
-  return seasonStats(withTruth, await db.playsFrom(GAME_EPOCH));
+  const notebook = [...sets].reverse().filter(d => d.lesson).slice(0, 10)
+    .map(d => ({ day: d.day, number: d.number, text: d.lesson!.text, misses: d.lesson!.misses }));
+  return { ...seasonStats(withTruth, await db.playsFrom(GAME_EPOCH)), notebook };
 }
