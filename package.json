@@ -10,7 +10,8 @@
     "bot": "tsx scripts/bot.ts",
     "webhook": "tsx scripts/webhook.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "game": "tsx scripts/game.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",

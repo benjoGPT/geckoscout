@@ -7,6 +7,7 @@ import { updateAll } from "../lib/tracker";
 import { summarize, effectiveReturn } from "../lib/stats";
 import { send, formatDeadAlert, formatBrokenAlert, formatRunFailure, sleep } from "../lib/telegram";
 import { pickBroken } from "../lib/thesis";
+import { runGameTrack } from "../lib/gameagent";
 
 async function main() {
   if (!process.env.COINGECKO_API_KEY) throw new Error("Set COINGECKO_API_KEY (see .env.example)");
@@ -44,6 +45,8 @@ async function main() {
     else console.error("watch check failed:", (e as Error).message);
   }
   await syncCommands(COMMANDS).catch(() => {});
+  // Rug or Rocket: backfill (first run only), resolve 24h outcomes, curate the daily sets. Never throws.
+  await runGameTrack();
 
   const s = summarize(picks);
   const f = (x: number | null, d = 0) => (x == null ? "n/a" : `${x >= 0 ? "+" : ""}${x.toFixed(d)}%`);

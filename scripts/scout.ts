@@ -5,6 +5,7 @@ import { qualityGate } from "../lib/gate";
 import { generateReport, usageSummary } from "../lib/report";
 import { recordPicks } from "../lib/picks";
 import { store } from "../lib/store";
+import { snapshotLive } from "../lib/gameagent";
 import { send, shouldAlert, formatPickAlert, formatRunSummary, formatRunFailure, MAX_ALERTS_PER_RUN, sleep } from "../lib/telegram";
 import type { Scout } from "../lib/types";
 
@@ -29,9 +30,13 @@ async function main() {
   }
   console.log("Discovering…");
   const candidates = await discover();
-  console.log(`${candidates.length} candidates passed filters; enriching top 25 by 24h volume…`);
-  const top = candidates.sort((a, b) => b.volume.h24 - a.volume.h24).slice(0, 25);
-  const scouts: Scout[] = rankScouts((await batched(top, 5, async p => score(p, await enrich(p.tokenAddress))))
+  // Rug or Rocket freezes MORE tokens than the scout ranks (rugs are the best rounds, and hard rejects are mostly
+  // rugs), so enrich the top GAME_SNAPSHOT_N by volume (default 40) and score the top 25 of those as before.
+  const SNAP_N = Math.max(25, Math.min(60, Number(process.env.GAME_SNAPSHOT_N || 40)));
+  console.log(`${candidates.length} candidates passed filters; enriching top ${SNAP_N} by 24h volume…`);
+  const enrichedAll = await batched(candidates.sort((a, b) => b.volume.h24 - a.volume.h24).slice(0, SNAP_N), 5,
+    async p => ({ pool: p, info: await enrich(p.tokenAddress) }));
+  const scouts: Scout[] = rankScouts(enrichedAll.slice(0, 25).map(e => score(e.pool, e.info))
     .filter(s => !isHardReject(s)));
 
   // Deeper checks (trades, holder growth, top holders, 7d range, all pools) for the top candidates only,
@@ -58,6 +63,12 @@ async function main() {
 
   const db = store();
   await db.saveScouts(scouts);
+  // Rug or Rocket: freeze every enriched candidate at this moment (deep data where the scout fetched it). Fails soft.
+  try {
+    const deepByMint = new Map(scouts.map(s => [s.pool.tokenAddress, s.deep ?? null]));
+    const n = await snapshotLive(enrichedAll.map(e => ({ ...e, deep: deepByMint.get(e.pool.tokenAddress) ?? null })));
+    console.log(`Game: froze ${n} new rounds.`);
+  } catch (e) { console.error("Game snapshot failed:", (e as Error).message); }
   // Log the top 10 as tracked picks (incl. any "avoid" verdicts — rejects must be tracked too, or we can't tell if scoring has signal).
   const { picks, added } = recordPicks(scouts.slice(0, 10), await db.loadPicks());
   await db.upsertPicks(added);            // persist BEFORE alerting, so a crash can't leave an alerted-but-unlogged pick

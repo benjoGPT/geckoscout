@@ -146,10 +146,19 @@ function supabaseStore(sb: SupabaseClient): Store {
   };
 }
 
+let client: SupabaseClient | null | undefined;
+/** The shared server-side Supabase client, or null when not configured (local JSON files are used instead). */
+export function supabase(): SupabaseClient | null {
+  if (client !== undefined) return client;
+  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SECRET_KEY;
+  client = url && key ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+  return client;
+}
+
 let cached: Store | null = null;
 export function store(): Store {
   if (cached) return cached;
-  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SECRET_KEY;
-  cached = url && key ? supabaseStore(createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })) : fileStore;
+  const sb = supabase();
+  cached = sb ? supabaseStore(sb) : fileStore;
   return cached;
 }

@@ -29,8 +29,9 @@ export const tokenInfo = (mint: string) => cg(`${n}/tokens/${mint}/info`);
 // Up to 30 tokens per call: name, symbol, image_url, etc.
 export const tokensMulti = (mints: string[]) => cg(`${n}/tokens/multi/${mints.join(",")}`);
 export const tokenPools = (mint: string) => cg(`${n}/tokens/${mint}/pools`, INC);
-export const poolOhlcv = (pool: string, tf: "minute" | "hour" | "day" = "hour", aggregate = 1, limit = 168) =>
-  cg(`${n}/pools/${pool}/ohlcv/${tf}`, { aggregate, limit, currency: "usd", token: "base" });
+// `before` (unix seconds) returns only candles before that moment: how the game cuts a chart off at T.
+export const poolOhlcv = (pool: string, tf: "minute" | "hour" | "day" = "hour", aggregate = 1, limit = 168, before?: number) =>
+  cg(`${n}/pools/${pool}/ohlcv/${tf}`, { aggregate, limit, currency: "usd", token: "base", ...(before ? { before_timestamp: Math.floor(before) } : {}) });
 // Batch pool lookup (max 30 addresses per call): current price + liquidity for many pools at once.
 export const poolsMulti = (addrs: string[]) => cg(`${n}/pools/multi/${addrs.join(",")}`);
 // SOL price history for benchmarking. Hourly granularity for 2-90 days.

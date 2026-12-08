@@ -1,0 +1,265 @@
+// Rug or Rocket: the pure game logic. No network, no database: everything here is unit-tested.
+//
+// A "round" is one real Solana token frozen at a moment T: the pool, token info and a 15-minute chart up to T.
+// 24h later the agent re-prices it and labels the outcome. Each day the agent curates 5 resolved rounds into a
+// daily set. Players see an anonymised view (no name, no address, no dates, prices rebased to 100 at T).
+import type { DeepData, PoolSnapshot, TokenInfo } from "./types";
+
+export type Outcome = "rug" | "rocket" | "chop";
+export const OUTCOMES: Outcome[] = ["rug", "rocket", "chop"];
+export const OUTCOME_EMOJI: Record<Outcome, string> = { rug: "💀", rocket: "🚀", chop: "🦀" };
+export const OUTCOME_LABEL: Record<Outcome, string> = { rug: "Rug", rocket: "Rocket", chop: "Chop" };
+
+/**
+ * The rules, judged on the price exactly 24h after T, against the price at T:
+ *   Rocket: +50% or more.  Rug: -50% or worse, or the pool vanished / liquidity was pulled.  Chop: anything between.
+ * One simple, unexploitable rule beats a cleverer one: players can read it in one line.
+ */
+export const RULES = { rocketPct: 50, rugPct: -50, liquidityPulledShare: 0.3, horizonHours: 24 } as const;
+
+/** [start_seconds, open, high, low, close, volume_usd], 15-minute candles. */
+export type Candle = [number, number, number, number, number, number];
+export const CANDLE_SEC = 900;
+
+export interface RoundOutcome {
+  result: Outcome | "void";            // void = no trades after T and no other evidence: never used in a set
+  returnPct: number | null;            // price at T+24h vs price at T
+  peakPct: number | null;              // best high within the 24h
+  troughPct: number | null;            // worst low within the 24h
+  reason: "price" | "pool_gone" | "liquidity_pulled" | "no_trades";
+  after: Candle[];                     // the 24h after T, for the reveal chart
+  liquidityAfterUsd: number | null;
+  resolvedAt: string;
+}
+
+export interface GameRound {
+  id: string;                          // `${tokenAddress}:${snapshotAt}`
+  tokenAddress: string;
+  poolAddress: string;
+  symbol: string;
+  name: string;                        // pool name, e.g. "FOO / SOL"
+  snapshotAt: string;                  // T, ISO
+  source: "live" | "backfill";         // live = snapshotted at T; backfill = rebuilt later from a saved scout run
+  pool: PoolSnapshot;                  // market at T
+  info: TokenInfo | null;
+  deep: DeepData | null;
+  before: Candle[];                    // up to 24h of closed candles ending at T
+  outcome?: RoundOutcome | null;
+  usedOn?: string | null;              // the day (YYYY-MM-DD) this round was used in a daily set
+}
+
+export const roundId = (mint: string, at: string) => `${mint}:${at}`;
+
+const pct = (a: number, b: number) => (b > 0 && Number.isFinite(a) ? (a / b - 1) * 100 : null);
+
+/** Candles that had fully CLOSED by `tSec`: nothing from after T can slip into the puzzle chart. */
+export function candlesBefore(candles: Candle[], tSec: number, hours = 24): Candle[] {
+  return candles.filter(k => k[0] + CANDLE_SEC <= tSec && k[0] >= tSec - hours * 3600).sort((a, b) => a[0] - b[0]);
+}
+/** Candles from the one containing T up to the last one that closed by T+24h. */
+export function candlesAfter(candles: Candle[], tSec: number, hours = RULES.horizonHours): Candle[] {
+  const start = Math.floor(tSec / CANDLE_SEC) * CANDLE_SEC, end = tSec + hours * 3600;
+  return candles.filter(k => k[0] >= start && k[0] + CANDLE_SEC <= end).sort((a, b) => a[0] - b[0]);
+}
+
+/** Raw CoinGecko OHLCV list -> clean candles (drops malformed rows). */
+export const parseCandles = (list: unknown): Candle[] =>
+  (Array.isArray(list) ? list : [])
+    .filter((k): k is number[] => Array.isArray(k) && k.length >= 5 && k.slice(0, 5).every(x => Number.isFinite(Number(x))))
+    .map(k => [Number(k[0]), Number(k[1]), Number(k[2]), Number(k[3]), Number(k[4]), Number(k[5] ?? 0)] as Candle);
+
+export function classify(returnPct: number | null): Outcome | null {
+  if (returnPct == null) return null;
+  return returnPct >= RULES.rocketPct ? "rocket" : returnPct <= RULES.rugPct ? "rug" : "chop";
+}
+
+/**
+ * Judge a round. `after` = candles covering T..T+24h (already cut with candlesAfter).
+ * `poolGone` = the API no longer knows the pool. `liquidityAfterUsd` is only passed when it was read close to T+24h.
+ */
+export function resolveOutcome(
+  r: Pick<GameRound, "pool" | "snapshotAt">, after: Candle[], opts: { poolGone?: boolean; liquidityAfterUsd?: number | null } = {}, now = new Date(),
+): RoundOutcome {
+  const entry = r.pool.priceUsd, liqAfter = opts.liquidityAfterUsd ?? null;
+  const base = { after, liquidityAfterUsd: liqAfter, resolvedAt: now.toISOString() };
+  if (opts.poolGone) return { ...base, result: "rug", reason: "pool_gone", returnPct: -100, peakPct: null, troughPct: -100 };
+  const returnPct = after.length ? pct(after[after.length - 1][4], entry) : null;
+  const peakPct = after.length ? pct(Math.max(...after.map(k => k[2])), entry) : null;
+  const troughPct = after.length ? pct(Math.min(...after.map(k => k[3])), entry) : null;
+  if (liqAfter != null && r.pool.liquidityUsd > 0 && liqAfter < RULES.liquidityPulledShare * r.pool.liquidityUsd)
+    return { ...base, result: "rug", reason: "liquidity_pulled", returnPct, peakPct, troughPct };
+  const result = classify(returnPct);
+  return { ...base, result: result ?? "void", reason: result ? "price" : "no_trades", returnPct, peakPct, troughPct };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The anonymised view. This is the ONLY shape of a round that may reach a player before they lock in.
+
+/** 2 significant figures: $1,234,567 -> 1,200,000. Exact figures make a token searchable. */
+export const sig2 = (n: number | null | undefined): number | null => {
+  if (n == null || !Number.isFinite(n)) return null;
+  if (n === 0) return 0;
+  const m = Math.pow(10, Math.floor(Math.log10(Math.abs(n))) - 1);
+  return Math.round(n / m) * m;
+};
+const round0 = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? null : Math.round(n));
+
+export interface PuzzleCandle { m: number; o: number; h: number; l: number; c: number; v: number } // m = minutes from T (<= 0)
+export interface PuzzleToken {
+  slot: number;                        // 1..5
+  label: string;                       // "Token A"
+  chart: PuzzleCandle[];               // prices rebased so the price at T = 100; volume as % of the biggest candle
+  stats: {
+    ageHours: number | null;
+    liquidityUsd: number | null; mcapUsd: number | null; volume24hUsd: number | null;
+    change: { h1: number | null; h6: number | null; h24: number | null };
+    buyers24h: number | null; sellers24h: number | null; buys1h: number | null; sells1h: number | null;
+    holders: number | null; top10Pct: number | null; insiderTop10Pct: number | null; holderGrowth7dPct: number | null;
+    mintRenounced: boolean | null; freezeRenounced: boolean | null; hasWebsite: boolean | null; hasTwitter: boolean | null;
+    flow1h: { buyUsd: number | null; sellUsd: number | null; bigSells: number | null } | null;
+  };
+}
+
+export const slotLabel = (i: number) => `Token ${String.fromCharCode(65 + i)}`;
+
+export function puzzleView(r: GameRound, slot: number): PuzzleToken {
+  const tSec = Date.parse(r.snapshotAt) / 1000, entry = r.pool.priceUsd;
+  const maxV = Math.max(1, ...r.before.map(k => k[5]));
+  const rb = (x: number) => Math.round((x / entry) * 100 * 100) / 100;
+  const p = r.pool, i = r.info, d = r.deep;
+  return {
+    slot: slot + 1,
+    label: slotLabel(slot),
+    chart: entry > 0 ? r.before.map(k => ({
+      m: Math.round((k[0] - tSec) / 60), o: rb(k[1]), h: rb(k[2]), l: rb(k[3]), c: rb(k[4]), v: Math.round((k[5] / maxV) * 100),
+    })) : [],
+    stats: {
+      ageHours: p.ageHours == null ? null : p.ageHours < 48 ? Math.round(p.ageHours) : Math.round(p.ageHours / 24) * 24,
+      liquidityUsd: sig2(p.liquidityUsd), mcapUsd: sig2(p.marketCapUsd ?? p.fdvUsd), volume24hUsd: sig2(p.volume.h24),
+      change: { h1: round0(p.priceChangePct.h1), h6: round0(p.priceChangePct.h6), h24: round0(p.priceChangePct.h24) },
+      buyers24h: sig2(p.txns24h.buyers), sellers24h: sig2(p.txns24h.sellers), buys1h: sig2(p.txns1h.buys), sells1h: sig2(p.txns1h.sells),
+      holders: sig2(i?.holderCount), top10Pct: round0(i?.top10Pct), insiderTop10Pct: round0(d?.insiderTop10Pct), holderGrowth7dPct: round0(d?.holderGrowth7dPct),
+      mintRenounced: i?.mintAuthorityRenounced ?? null, freezeRenounced: i?.freezeAuthorityRenounced ?? null,
+      hasWebsite: i?.hasWebsite ?? null, hasTwitter: i?.hasTwitter ?? null,
+      flow1h: d?.flow ? { buyUsd: sig2(d.flow.buyUsd1h), sellUsd: sig2(d.flow.sellUsd1h), bigSells: d.flow.bigSells1h } : null,
+    },
+  };
+}
+
+/** The reveal, shown only after a player has locked in (or the day is over). */
+export interface RevealToken {
+  slot: number; label: string;
+  symbol: string; name: string; tokenAddress: string; poolAddress: string; snapshotAt: string;
+  outcome: Outcome; returnPct: number | null; peakPct: number | null; troughPct: number | null; reason: RoundOutcome["reason"];
+  after: PuzzleCandle[];               // the 24h after T, same rebasing as the puzzle chart
+}
+export function revealView(r: GameRound, slot: number): RevealToken | null {
+  const o = r.outcome;
+  if (!o || o.result === "void") return null;
+  const tSec = Date.parse(r.snapshotAt) / 1000, entry = r.pool.priceUsd;
+  const rb = (x: number) => Math.round((x / entry) * 100 * 100) / 100;
+  return {
+    slot: slot + 1, label: slotLabel(slot), symbol: r.symbol, name: r.name, tokenAddress: r.tokenAddress, poolAddress: r.poolAddress,
+    snapshotAt: r.snapshotAt, outcome: o.result, returnPct: o.returnPct, peakPct: o.peakPct, troughPct: o.troughPct, reason: o.reason,
+    after: entry > 0 ? o.after.map(k => ({ m: Math.round((k[0] - tSec) / 60), o: rb(k[1]), h: rb(k[2]), l: rb(k[3]), c: rb(k[4]), v: 0 })) : [],
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Days and curation
+
+export const GAME_EPOCH = "2026-12-08";       // set #1
+export const SET_SIZE = 5;
+export const dayKey = (d: Date) => d.toISOString().slice(0, 10);
+export const addDays = (day: string, n: number) => dayKey(new Date(Date.parse(day + "T00:00:00Z") + n * 864e5));
+export const setNumber = (day: string) => Math.round((Date.parse(day) - Date.parse(GAME_EPOCH)) / 864e5) + 1;
+
+/** Deterministic RNG seeded from a string, so a day's set can be reproduced and tested. */
+export function rng(seed: string): () => number {
+  let h = 1779033703 ^ seed.length;
+  for (let i = 0; i < seed.length; i++) { h = Math.imul(h ^ seed.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+  let a = h >>> 0;
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const shuffle = <T>(xs: T[], r: () => number) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+/** A round can go in a set only if it resolved cleanly and has enough chart for a player to read. */
+export const playable = (r: GameRound) =>
+  !!r.outcome && r.outcome.result !== "void" && !r.usedOn && r.before.length >= 8 && r.pool.priceUsd > 0;
+
+/**
+ * Pick the day's set. Balanced but not predictable: the mix (e.g. 2 rugs, 1 rocket, 2 chop) is drawn at random each
+ * day, at most 3 of any outcome, at least 2 different outcomes, and mixes with all three are 3x as likely. So
+ * "always answer Chop" doesn't work, and neither does counting. One round per token; tokens used in `avoidMints` are skipped.
+ */
+export function pickDailySet(rounds: GameRound[], day: string, avoidMints: Set<string> = new Set(), n = SET_SIZE): GameRound[] {
+  const r = rng(`rug-or-rocket:${day}`);
+  const seen = new Set<string>();
+  const buckets: Record<Outcome, GameRound[]> = { rug: [], rocket: [], chop: [] };
+  for (const x of shuffle(rounds.filter(playable), r)) {
+    if (avoidMints.has(x.tokenAddress) || seen.has(x.tokenAddress)) continue;
+    seen.add(x.tokenAddress);
+    buckets[x.outcome!.result as Outcome].push(x);
+  }
+  const comps: [number, number, number][] = [];
+  for (let a = 0; a <= 3; a++) for (let b = 0; b <= 3; b++) { const c = n - a - b; if (c >= 0 && c <= 3 && [a, b, c].filter(Boolean).length >= 2) comps.push([a, b, c]); }
+  const feasible = comps.filter(([a, b, c]) => buckets.rug.length >= a && buckets.rocket.length >= b && buckets.chop.length >= c);
+  let picked: GameRound[];
+  if (feasible.length) {
+    const w = feasible.map(c => (c.every(Boolean) ? 3 : 1));
+    let x = r() * w.reduce((s, v) => s + v, 0), i = 0;
+    while (x >= w[i]) x -= w[i++];
+    const [a, b, c] = feasible[i];
+    picked = [...buckets.rug.slice(0, a), ...buckets.rocket.slice(0, b), ...buckets.chop.slice(0, c)];
+  } else {
+    // Not enough supply for a balanced set: take what there is, round-robin. Usually comes back short, and the agent
+    // then waits for more rounds instead of publishing a lopsided set.
+    picked = [];
+    // k < 3: still never more than 3 of one outcome.
+    for (let k = 0; picked.length < n && k < 3; k++) for (const o of OUTCOMES) if (picked.length < n && buckets[o][k]) picked.push(buckets[o][k]);
+  }
+  return shuffle(picked, r);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Playing
+
+export interface GeckoCall { call: Outcome; confidence: "low" | "medium" | "high"; reason: string; model: string; at: string }
+export interface Breakdown { headline: string; tells: string[]; hindsight: string; model: string }
+
+export interface DailySet {
+  day: string;                         // YYYY-MM-DD (UTC)
+  number: number;                      // #1, #2...
+  roundIds: string[];                  // in slot order
+  gecko: Record<string, GeckoCall | null>;      // the AI's blind call per round (made from the puzzle view only)
+  breakdowns: Record<string, Breakdown | null>; // written with the outcome known; shown only after the reveal
+  createdAt: string;
+}
+
+export interface Play {
+  day: string;
+  playerId: string;                    // "web:<random>" or "tg:<telegram user id>"
+  name: string;
+  answers: Outcome[];                  // one per slot
+  correct: boolean[];
+  score: number;
+  geckoScore: number | null;
+  chats?: string[];                    // Telegram groups this player's score counts in
+  at: string;
+}
+
+export function scorePlay(answers: Outcome[], truth: Outcome[]): { correct: boolean[]; score: number } {
+  const correct = truth.map((t, i) => answers[i] === t);
+  return { correct, score: correct.filter(Boolean).length };
+}
+
+/** Wordle-style share text. Shows right/wrong only, never the answers, so it can't spoil the day. */
+export function shareText(set: Pick<DailySet, "number">, correct: boolean[], geckoScore: number | null, url: string): string {
+  const score = correct.filter(Boolean).length;
+  return [
+    `Rug or Rocket #${set.number} · ${score}/${correct.length}`,
+    correct.map(c => (c ? "🟩" : "🟥")).join(""),
+    geckoScore == null ? null : `🦎 Gecko ${geckoScore}/${correct.length}${score > geckoScore ? " · beat the Gecko" : score === geckoScore ? " · tied the Gecko" : ""}`,
+    url,
+  ].filter(Boolean).join("\n");
+}

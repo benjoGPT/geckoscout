@@ -37,3 +37,42 @@ create table if not exists watches (
   primary key (chat_id, token_address)
 );
 alter table watches enable row level security;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Rug or Rocket. Safe to run on an existing project: it only ADDS these three tables and touches nothing else.
+
+-- One real token frozen at a moment T. `outcome` (rug / rocket / chop / void) is filled 24h later.
+create table if not exists game_rounds (
+  id text primary key,                       -- "<mint>:<T>"
+  token_address text not null,
+  snapshot_at timestamptz not null,
+  outcome text,
+  used_on date,                              -- the day it appeared in a set (each round is used once)
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+create index if not exists game_rounds_snapshot_idx on game_rounds (snapshot_at);
+create index if not exists game_rounds_playable_idx on game_rounds (outcome, used_on);
+drop trigger if exists game_rounds_touch on game_rounds;
+create trigger game_rounds_touch before update on game_rounds for each row execute function touch_updated_at();
+
+-- The daily set: 5 round ids, the Gecko's blind calls and the breakdowns.
+create table if not exists game_days (
+  day date primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+
+-- One player's answers for one day. First submission wins (the app never overwrites a play).
+create table if not exists game_plays (
+  day date not null,
+  player_id text not null,                   -- "web:<random id>" or "tg:<telegram user id>"
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (day, player_id)
+);
+create index if not exists game_plays_day_idx on game_plays (day);
+
+alter table game_rounds enable row level security;
+alter table game_days enable row level security;
+alter table game_plays enable row level security;

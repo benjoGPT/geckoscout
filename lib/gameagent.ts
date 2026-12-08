@@ -1,0 +1,176 @@
+// The Rug or Rocket agent loop. Runs inside the existing scout and track jobs, so no new schedule is needed:
+//   scout run  -> snapshotLive: freeze every enriched candidate at T (chart up to T, market, holders, authorities)
+//   track run  -> backfillOnce: on the very first run, rebuild rounds from the saved scout_runs history
+//              -> resolvePending: 24h later, re-price each round and label it rug / rocket / chop
+//              -> ensureDailySets: curate today's and tomorrow's 5, have the Gecko make its blind calls, write breakdowns
+// Every step fails soft: a game problem must never break scouting or pick tracking.
+import { poolOhlcv, poolsMulti } from "./coingecko";
+import { supabase } from "./store";
+import { gameStore } from "./gamestore";
+import {
+  addDays, candlesAfter, candlesBefore, dayKey, parseCandles, pickDailySet, puzzleView, resolveOutcome, roundId,
+  setNumber, RULES, SET_SIZE, type DailySet, type GameRound,
+} from "./game";
+import { breakdown, geckoCall } from "./gecko";
+import type { DeepData, PoolSnapshot, Scout, TokenInfo } from "./types";
+
+const H = 3.6e6;
+const SNAPSHOT_DEDUPE_H = 20;          // one round per token per ~day
+const RESOLVE_PER_RUN = 80;            // CoinGecko calls per track run for resolution, at most
+const AVOID_REPEAT_DAYS = 14;          // a token can't appear in two sets within two weeks
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const is404 = (e: unknown) => e instanceof Error && /^CoinGecko 404/.test(e.message);
+
+export interface SnapshotInput { pool: PoolSnapshot; info: TokenInfo | null; deep?: DeepData | null }
+
+function makeRound(x: SnapshotInput, at: Date, candles: ReturnType<typeof parseCandles>, source: GameRound["source"]): GameRound {
+  const snapshotAt = at.toISOString();
+  return {
+    id: roundId(x.pool.tokenAddress, snapshotAt), tokenAddress: x.pool.tokenAddress, poolAddress: x.pool.poolAddress,
+    symbol: x.pool.tokenSymbol, name: x.pool.poolName, snapshotAt, source,
+    pool: x.pool, info: x.info, deep: x.deep ?? null, before: candlesBefore(candles, at.getTime() / 1000), outcome: null, usedOn: null,
+  };
+}
+
+/** Freeze candidates at T = now. One OHLCV call per new token (15-min candles, last 24h, cut at T). */
+export async function snapshotLive(entries: SnapshotInput[], now = new Date()): Promise<number> {
+  const db = gameStore();
+  const recent = await db.mintsSince(new Date(now.getTime() - SNAPSHOT_DEDUPE_H * H).toISOString());
+  const fresh = entries.filter(e => e.pool.priceUsd > 0 && !recent.has(e.pool.tokenAddress));
+  const rounds: GameRound[] = [];
+  for (const e of fresh) {
+    try {
+      const res: any = await poolOhlcv(e.pool.poolAddress, "minute", 15, 100, now.getTime() / 1000);
+      rounds.push(makeRound(e, now, parseCandles(res?.data?.attributes?.ohlcv_list), "live"));
+    } catch (err) { console.warn(`game snapshot ${e.pool.tokenSymbol} failed:`, (err as Error).message); }
+    await sleep(150);
+  }
+  await db.upsertRounds(rounds);
+  return rounds.length;
+}
+
+/** Re-price rounds whose 24h is up. Liquidity is only trusted when read within 6h of T+24h. */
+export async function resolvePending(now = new Date()): Promise<{ resolved: number; counts: Record<string, number> }> {
+  const db = gameStore();
+  const due = await db.unresolved(new Date(now.getTime() - RULES.horizonHours * H).toISOString(), RESOLVE_PER_RUN);
+  const counts: Record<string, number> = {};
+  if (!due.length) return { resolved: 0, counts };
+  const endOf = (r: GameRound) => Date.parse(r.snapshotAt) + RULES.horizonHours * H;
+  const timely = due.filter(r => now.getTime() - endOf(r) < 6 * H);
+  const liq = new Map<string, number>();
+  const addrs = [...new Set(timely.map(r => r.poolAddress))];
+  for (let i = 0; i < addrs.length; i += 30) {
+    try {
+      const res: any = await poolsMulti(addrs.slice(i, i + 30));
+      for (const d of res?.data ?? []) liq.set(d?.attributes?.address, Number(d?.attributes?.reserve_in_usd));
+    } catch (e) { console.warn("game liquidity check failed:", (e as Error).message); }
+  }
+  const done: GameRound[] = [];
+  for (const r of due) {
+    const endSec = endOf(r) / 1000, tSec = Date.parse(r.snapshotAt) / 1000;
+    try {
+      const res: any = await poolOhlcv(r.poolAddress, "minute", 15, 100, endSec + 1);
+      const after = candlesAfter(parseCandles(res?.data?.attributes?.ohlcv_list), tSec);
+      const l = timely.includes(r) ? liq.get(r.poolAddress) : undefined;
+      r.outcome = resolveOutcome(r, after, { liquidityAfterUsd: Number.isFinite(l) ? l! : null }, now);
+    } catch (e) {
+      if (is404(e)) r.outcome = resolveOutcome(r, [], { poolGone: true }, now);
+      else if (now.getTime() - endOf(r) > 4 * 24 * H) r.outcome = resolveOutcome(r, [], {}, now); // give up: void
+      else { console.warn(`game resolve ${r.symbol} failed:`, (e as Error).message); continue; }
+    }
+    counts[r.outcome!.result] = (counts[r.outcome!.result] ?? 0) + 1;
+    done.push(r);
+    await sleep(150);
+  }
+  await db.upsertRounds(done);
+  return { resolved: done.length, counts };
+}
+
+/**
+ * First run only: rebuild rounds from every saved scout run (Supabase). One OHLCV call per round fetches the 24h
+ * before AND after T, and the round is resolved straight away when its 24h is already over.
+ */
+export async function backfillOnce(now = new Date()): Promise<number> {
+  const db = gameStore(), sb = supabase();
+  if (!sb || (await db.countRounds()) > 0) return 0;
+  const runs: { created_at: string; scouts: Scout[] }[] = [];
+  for (let from = 0; ; from += 100) {
+    const r = await sb.from("scout_runs").select("created_at, scouts").order("created_at", { ascending: true }).range(from, from + 99);
+    if (r.error) throw new Error(`scout_runs: ${r.error.message}`);
+    runs.push(...(r.data ?? []));
+    if ((r.data ?? []).length < 100) break;
+  }
+  const lastAt = new Map<string, number>();
+  const todo: { s: Scout; at: Date }[] = [];
+  for (const run of runs) for (const s of run.scouts ?? []) {
+    const at = new Date(s.scoutedAt || run.created_at), prev = lastAt.get(s.pool.tokenAddress);
+    if (!(s.pool?.priceUsd > 0) || (prev != null && at.getTime() - prev < SNAPSHOT_DEDUPE_H * H)) continue;
+    lastAt.set(s.pool.tokenAddress, at.getTime());
+    todo.push({ s, at });
+  }
+  console.log(`Game backfill: ${todo.length} rounds from ${runs.length} saved scout runs…`);
+  const rounds: GameRound[] = [];
+  for (const { s, at } of todo) {
+    const tSec = at.getTime() / 1000, endSec = tSec + RULES.horizonHours * 3600;
+    const over = endSec * 1000 <= now.getTime();
+    try {
+      const res: any = await poolOhlcv(s.pool.poolAddress, "minute", 15, 200, over ? endSec + 1 : tSec);
+      const candles = parseCandles(res?.data?.attributes?.ohlcv_list);
+      const r = makeRound(s, at, candles, "backfill");
+      if (over) r.outcome = resolveOutcome(r, candlesAfter(candles, tSec), {}, now);
+      rounds.push(r);
+    } catch (e) {
+      if (is404(e) && over) { const r = makeRound(s, at, [], "backfill"); r.outcome = resolveOutcome(r, [], { poolGone: true }, now); rounds.push(r); }
+      else console.warn(`game backfill ${s.pool.tokenSymbol} failed:`, (e as Error).message);
+    }
+    await sleep(150);
+  }
+  await db.upsertRounds(rounds);
+  return rounds.length;
+}
+
+/** Make sure today's and tomorrow's sets exist, and retry any Gecko call or breakdown that failed earlier. */
+export async function ensureDailySets(now = new Date()): Promise<string[]> {
+  const db = gameStore(), log: string[] = [];
+  const today = dayKey(now);
+  for (const day of [today, addDays(today, 1)]) {
+    let set = await db.getDay(day);
+    if (!set) {
+      const recent = await db.days(addDays(day, -AVOID_REPEAT_DAYS), addDays(day, 1));
+      const avoid = new Set(recent.flatMap(d => d.roundIds.map(id => id.split(":")[0])));
+      const picked = pickDailySet(await db.playable(), day, avoid);
+      if (picked.length < SET_SIZE) { log.push(`${day}: only ${picked.length} playable rounds, waiting for more`); continue; }
+      picked.forEach(r => { r.usedOn = day; });
+      await db.upsertRounds(picked);                      // claim the rounds first, so a crash can't reuse them
+      set = { day, number: setNumber(day), roundIds: picked.map(r => r.id), gecko: {}, breakdowns: {}, createdAt: now.toISOString() } as DailySet;
+      await db.saveDay(set);
+      log.push(`${day}: set #${set.number} curated (${picked.map(r => r.outcome!.result).join(", ")})`);
+    }
+    if (!process.env.ANTHROPIC_API_KEY) continue;
+    const missing = set.roundIds.filter(id => !set!.gecko[id] || !set!.breakdowns[id]);
+    if (!missing.length) continue;
+    const rounds = await db.roundsByIds(set.roundIds);
+    for (const id of missing) {
+      const i = set.roundIds.indexOf(id), r = rounds.find(x => x.id === id);
+      if (!r?.outcome) continue;
+      const view = puzzleView(r, i);
+      if (!set.gecko[id]) set.gecko[id] = await geckoCall(view, now);   // blind: puzzle view only
+      if (!set.breakdowns[id]) set.breakdowns[id] = await breakdown(view, r.outcome);
+    }
+    await db.saveDay(set);
+    log.push(`${day}: Gecko calls ${Object.values(set.gecko).filter(Boolean).length}/${SET_SIZE}, breakdowns ${Object.values(set.breakdowns).filter(Boolean).length}/${SET_SIZE}`);
+  }
+  return log;
+}
+
+/** The whole track-side loop, for scripts/track.ts and scripts/game.ts. Never throws. */
+export async function runGameTrack(now = new Date()): Promise<void> {
+  const step = async (name: string, f: () => Promise<unknown>) => {
+    try { const out = await f(); console.log(`Game ${name}:`, typeof out === "object" ? JSON.stringify(out) : out); }
+    catch (e) { console.error(`Game ${name} failed:`, (e as Error).message); }
+  };
+  await step("backfill", () => backfillOnce(now));
+  await step("resolve", () => resolvePending(now));
+  await step("sets", () => ensureDailySets(now));
+}
+
