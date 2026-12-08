@@ -157,3 +157,36 @@ test("the Gecko's notebook: newest lessons first, days without misses skipped", 
   assert.deepEqual(notebookOf(sets), ["Mint authority active means rug", "Trust holder trend over 1h flow"]);
   assert.equal(notebookOf(sets, 1).length, 1);
 });
+
+import { streakOf } from "../lib/game";
+
+test("streaks: days in a row, alive until the end of today", () => {
+  assert.deepEqual(streakOf(["2026-12-08", "2026-12-09", "2026-12-10"], "2026-12-10"), { current: 3, best: 3 });
+  assert.deepEqual(streakOf(["2026-12-08", "2026-12-09"], "2026-12-10"), { current: 2, best: 2 }, "not played yet today");
+  assert.deepEqual(streakOf(["2026-12-08", "2026-12-09"], "2026-12-11"), { current: 0, best: 2 }, "missed a day");
+  assert.deepEqual(streakOf(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-09", "2026-12-09"], "2026-12-09"), { current: 1, best: 3 });
+  assert.deepEqual(streakOf([], "2026-12-09"), { current: 0, best: 0 });
+  assert.match(shareText({ number: 2 }, [true], null, "u", 4), /#2 · 1\/1 · 🔥4/);
+});
+
+import { summarizeRounds } from "../lib/game";
+import { playLimited } from "../lib/gameroute";
+
+test("status summary: counts, supply and the spread of 24h returns", () => {
+  const row = (outcome: string | null, ret: number | null, usedOn: string | null = null, at = "2026-12-08T10:00:00.000Z") => ({ outcome, usedOn, snapshotAt: at, returnPct: ret });
+  const s = summarizeRounds([row("rug", -80), row("rug", -60, "2026-12-08"), row("chop", 5), row("rocket", 120), row("void", null), row(null, null, null, "2026-12-09T09:00:00.000Z")],
+    new Date("2026-12-09T12:00:00Z"));
+  assert.equal(s.frozen, 6); assert.equal(s.waiting, 1); assert.equal(s.frozenLast24h, 1);
+  assert.deepEqual(s.judged, { rug: 2, rocket: 1, chop: 1, void: 1 });
+  assert.deepEqual(s.playable, { rug: 1, rocket: 1, chop: 1 });
+  assert.equal(s.returns.n, 4); assert.equal(s.returns.atMostMinus30, 2); assert.equal(s.returns.atLeastPlus30, 1);
+  assert.equal(s.lastSnapshotAt, "2026-12-09T09:00:00.000Z");
+});
+
+test("play submissions are rate-limited per IP", () => {
+  const req = (ip: string) => new Request("http://x/api/game/play", { method: "POST", headers: { "x-forwarded-for": `${ip}, 10.0.0.1` } });
+  for (let i = 0; i < 10; i++) assert.equal(playLimited(req("1.2.3.4"), 1000 + i), false);
+  assert.equal(playLimited(req("1.2.3.4"), 2000), true);
+  assert.equal(playLimited(req("5.6.7.8"), 2000), false, "other IPs unaffected");
+  assert.equal(playLimited(req("1.2.3.4"), 1000 + 11 * 60_000), false, "window expires");
+});

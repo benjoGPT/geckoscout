@@ -785,3 +785,4 @@ th .th-sort i { font-style: normal; font-size: 10px; opacity: .8; }
 .g-notebook { margin: 20px 0 12px; }
 .g-notebook h3 { font-size: 15px; }
 .g-notebook ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; font-size: 14px; color: var(--text-2); }
+.g-streak { font-size: 14px; margin: 0; }

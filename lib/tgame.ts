@@ -78,7 +78,8 @@ export function resultMessage(v: SetView): string {
       ];
     }),
     GAP,
-    `<code>${esc(shareText(v, play.correct, gs, SITE_URL))}</code>`,
+    v.streak && v.streak.current >= 2 && `🔥 ${v.streak.current}-day streak${v.streak.best > v.streak.current ? ` (best ${v.streak.best})` : ""}`,
+    `<code>${esc(shareText(v, play.correct, gs, SITE_URL, v.streak?.current ?? 0))}</code>`,
     GAP,
     `/board for today's leaderboard · /season for humans vs the Gecko · next set at 00:00 UTC`,
   );

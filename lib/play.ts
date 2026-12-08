@@ -3,7 +3,7 @@
 // player who has already locked in (or for a day that's over). Before that, only puzzleView() leaves the server.
 import { gameStore } from "./gamestore";
 import {
-  addDays, dayKey, geckoScore, seasonStats, GAME_EPOCH, type Season, parseAnswers, puzzleView, rankPlays, revealView, scorePlay,
+  addDays, dayKey, geckoScore, seasonStats, streakOf, summarizeRounds, RULES, type RoundSummary, GAME_EPOCH, type Season, type Streak, parseAnswers, puzzleView, rankPlays, revealView, scorePlay,
   type BoardRow, type Breakdown, type DailySet, type GameRound, type GeckoCall, type Outcome, type Play, type PuzzleToken, type RevealToken,
 } from "./game";
 
@@ -19,6 +19,7 @@ export interface SetView {
   day: string; number: number; isToday: boolean;
   tokens: PuzzleToken[];
   reveal: Reveal | null;               // present only once the player has played today's set, or for past days
+  streak?: Streak | null;              // days in a row this player has played (today's set only)
 }
 export interface Board { day: string; number: number; players: number; avg: number | null; geckoScore: number | null; beatGecko: number; rows: BoardRow[]; you: BoardRow | null }
 
@@ -51,6 +52,7 @@ export async function getSet(day: string | null, playerId: string | null, now = 
     day: d, number: x.set.number, isToday,
     tokens: x.rounds.map((r, i) => puzzleView(r, i)),
     reveal: !isToday || play ? reveal(x.set, x.rounds, play) : null,
+    streak: isToday && playerId ? streakOf(await gameStore().daysPlayed(playerId, GAME_EPOCH), today) : null,
   };
 }
 
@@ -78,7 +80,10 @@ export async function submit(input: { day: string; playerId: string; name: strin
     ...(input.chats?.length ? { chats: input.chats } : {}), at: now.toISOString(),
   };
   await db.savePlay(play);
-  return { day: today, number: x.set.number, isToday: true, tokens: x.rounds.map((rd, i) => puzzleView(rd, i)), reveal: { ...r, play } };
+  return {
+    day: today, number: x.set.number, isToday: true, tokens: x.rounds.map((rd, i) => puzzleView(rd, i)), reveal: { ...r, play },
+    streak: streakOf([...await db.daysPlayed(input.playerId, GAME_EPOCH), today], today),
+  };
 }
 
 /** The day's leaderboard; `chatId` narrows it to players who played from that Telegram group. */
@@ -118,4 +123,22 @@ export async function season(now = new Date()): Promise<Season & { notebook: Not
   const notebook = [...sets].reverse().filter(d => d.lesson).slice(0, 10)
     .map(d => ({ day: d.day, number: d.number, text: d.lesson!.text, misses: d.lesson!.misses }));
   return { ...seasonStats(withTruth, await db.playsFrom(GAME_EPOCH)), notebook };
+}
+
+export interface GameStatus {
+  now: string; rules: typeof RULES; rounds: RoundSummary;
+  sets: { day: string; ready: boolean; geckoCalls: number; breakdowns: number; lesson: boolean }[];
+}
+/** Health for /api/game/status: counts only, nothing that could hint at today's answers. */
+export async function status(now = new Date()): Promise<GameStatus> {
+  const db = gameStore(), today = dayKey(now);
+  const rows = await db.roundRows();
+  const days = await db.days(addDays(today, -1), addDays(today, 1));
+  return {
+    now: now.toISOString(), rules: RULES, rounds: summarizeRounds(rows, now),
+    sets: [addDays(today, -1), today, addDays(today, 1)].map(d => {
+      const s = days.find(x => x.day === d);
+      return { day: d, ready: !!s, geckoCalls: s ? Object.values(s.gecko).filter(Boolean).length : 0, breakdowns: s ? Object.values(s.breakdowns).filter(Boolean).length : 0, lesson: !!s?.lesson };
+    }),
+  };
 }

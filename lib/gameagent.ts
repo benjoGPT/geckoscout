@@ -9,7 +9,7 @@ import { supabase } from "./store";
 import { gameStore } from "./gamestore";
 import {
   addDays, candlesAfter, candlesBefore, dayKey, parseCandles, pickDailySet, puzzleView, resolveOutcome, roundId,
-  setNumber, notebookOf, RULES, SET_SIZE, type DailySet, type GameRound, type Outcome,
+  setNumber, notebookOf, CANDLE_SEC, RULES, SET_SIZE, type Candle, type DailySet, type GameRound, type Outcome,
 } from "./game";
 import { breakdown, geckoCall, lesson, type Miss } from "./gecko";
 import type { DeepData, PoolSnapshot, Scout, TokenInfo } from "./types";
@@ -23,13 +23,26 @@ const is404 = (e: unknown) => e instanceof Error && /^CoinGecko 404/.test(e.mess
 
 export interface SnapshotInput { pool: PoolSnapshot; info: TokenInfo | null; deep?: DeepData | null }
 
-function makeRound(x: SnapshotInput, at: Date, candles: ReturnType<typeof parseCandles>, source: GameRound["source"]): GameRound {
+function makeRound(x: SnapshotInput, at: Date, candles: Candle[], source: GameRound["source"], sec = CANDLE_SEC): GameRound {
   const snapshotAt = at.toISOString();
   return {
     id: roundId(x.pool.tokenAddress, snapshotAt), tokenAddress: x.pool.tokenAddress, poolAddress: x.pool.poolAddress,
     symbol: x.pool.tokenSymbol, name: x.pool.poolName, snapshotAt, source,
-    pool: x.pool, info: x.info, deep: x.deep ?? null, before: candlesBefore(candles, at.getTime() / 1000), outcome: null, usedOn: null,
+    pool: x.pool, info: x.info, deep: x.deep ?? null, before: candlesBefore(candles, at.getTime() / 1000, 24, sec), candleSec: sec,
+    outcome: null, usedOn: null,
   };
+}
+
+/**
+ * Candles around a past moment T, up to `uptoSec`. 15-minute candles first; if they don't reach back to T (old pool,
+ * or the API ignored before_timestamp), fall back to hourly candles, which go back ~6 weeks in one call.
+ * The caller still cuts them with candlesBefore/candlesAfter using the returned candle length, so nothing past T leaks.
+ */
+export async function candlesAround(pool: string, tSec: number, uptoSec: number, limit: number): Promise<{ candles: Candle[]; sec: number }> {
+  const c15 = parseCandles(((await poolOhlcv(pool, "minute", 15, limit, uptoSec + 1)) as any)?.data?.attributes?.ohlcv_list);
+  if (c15.some(k => k[0] <= tSec - CANDLE_SEC)) return { candles: c15, sec: CANDLE_SEC };
+  const c60 = parseCandles(((await poolOhlcv(pool, "hour", 1, 1000, uptoSec + 1)) as any)?.data?.attributes?.ohlcv_list);
+  return c60.length ? { candles: c60, sec: 3600 } : { candles: c15, sec: CANDLE_SEC };
 }
 
 /** Freeze candidates at T = now. One OHLCV call per new token (15-min candles, last 24h, cut at T). */
@@ -69,8 +82,8 @@ export async function resolvePending(now = new Date()): Promise<{ resolved: numb
   for (const r of due) {
     const endSec = endOf(r) / 1000, tSec = Date.parse(r.snapshotAt) / 1000;
     try {
-      const res: any = await poolOhlcv(r.poolAddress, "minute", 15, 100, endSec + 1);
-      const after = candlesAfter(parseCandles(res?.data?.attributes?.ohlcv_list), tSec);
+      const { candles, sec } = await candlesAround(r.poolAddress, tSec, endSec, 100);
+      const after = candlesAfter(candles, tSec, RULES.horizonHours, sec);
       const l = timely.includes(r) ? liq.get(r.poolAddress) : undefined;
       r.outcome = resolveOutcome(r, after, { liquidityAfterUsd: Number.isFinite(l) ? l! : null }, now);
     } catch (e) {
@@ -114,10 +127,9 @@ export async function backfillOnce(now = new Date()): Promise<number> {
     const tSec = at.getTime() / 1000, endSec = tSec + RULES.horizonHours * 3600;
     const over = endSec * 1000 <= now.getTime();
     try {
-      const res: any = await poolOhlcv(s.pool.poolAddress, "minute", 15, 200, over ? endSec + 1 : tSec);
-      const candles = parseCandles(res?.data?.attributes?.ohlcv_list);
-      const r = makeRound(s, at, candles, "backfill");
-      if (over) r.outcome = resolveOutcome(r, candlesAfter(candles, tSec), {}, now);
+      const { candles, sec } = await candlesAround(s.pool.poolAddress, tSec, over ? endSec : tSec, 200);
+      const r = makeRound(s, at, candles, "backfill", sec);
+      if (over) r.outcome = resolveOutcome(r, candlesAfter(candles, tSec, RULES.horizonHours, sec), {}, now);
       rounds.push(r);
     } catch (e) {
       if (is404(e) && over) { const r = makeRound(s, at, [], "backfill"); r.outcome = resolveOutcome(r, [], { poolGone: true }, now); rounds.push(r); }

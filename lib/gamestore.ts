@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "./store";
-import type { DailySet, GameRound, Play } from "./game";
+import type { DailySet, GameRound, Play, RoundRow } from "./game";
 
 export interface GameStore {
   kind: "supabase" | "file";
@@ -24,6 +24,10 @@ export interface GameStore {
   savePlay(play: Play): Promise<void>;
   plays(day: string): Promise<Play[]>;
   playsFrom(fromDay: string): Promise<Play[]>;
+  /** The days one player has played, from `fromDay`. */
+  daysPlayed(playerId: string, fromDay: string): Promise<string[]>;
+  /** A light row per round (no charts), for health stats. */
+  roundRows(): Promise<RoundRow[]>;
 }
 
 /** A game table is missing (the SQL hasn't been run yet). Callers turn this into a friendly message or skip. */
@@ -57,6 +61,10 @@ const fileGame: GameStore = {
   async savePlay(play) { writeJson(F.plays, [...readJson<Play[]>(F.plays, []).filter(p => !(p.day === play.day && p.playerId === play.playerId)), play]); },
   async plays(day) { return readJson<Play[]>(F.plays, []).filter(p => p.day === day); },
   async playsFrom(from) { return readJson<Play[]>(F.plays, []).filter(p => p.day >= from); },
+  async daysPlayed(id, from) { return readJson<Play[]>(F.plays, []).filter(p => p.playerId === id && p.day >= from).map(p => p.day); },
+  async roundRows() {
+    return readJson<GameRound[]>(F.rounds, []).map(r => ({ outcome: r.outcome?.result ?? null, usedOn: r.usedOn ?? null, snapshotAt: r.snapshotAt, returnPct: r.outcome?.returnPct ?? null }));
+  },
 };
 
 // ---------- Supabase backend ----------
@@ -128,6 +136,13 @@ function supabaseGame(sb: SupabaseClient): GameStore {
     },
     async plays(day) { return all(f => sb.from("game_plays").select("data").eq("day", day).range(f, f + 999), "plays", x => x.data as Play); },
     async playsFrom(from) { return all(f => sb.from("game_plays").select("data").gte("day", from).range(f, f + 999), "playsFrom", x => x.data as Play); },
+    async roundRows() {
+      return all(f => sb.from("game_rounds").select("outcome, used_on, snapshot_at, ret:data->outcome->returnPct").order("snapshot_at", { ascending: true }).range(f, f + 999), "roundRows",
+        x => ({ outcome: x.outcome ?? null, usedOn: x.used_on ?? null, snapshotAt: new Date(x.snapshot_at).toISOString(), returnPct: x.ret == null ? null : Number(x.ret) }));
+    },
+    async daysPlayed(id, from) {
+      return all(f => sb.from("game_plays").select("day").eq("player_id", id).gte("day", from).range(f, f + 999), "daysPlayed", x => String(x.day));
+    },
   };
 }
 

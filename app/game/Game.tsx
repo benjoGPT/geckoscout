@@ -99,7 +99,8 @@ export default function Game({ day }: { day: string | null }) {
   const reveal = view?.reveal && (view.isToday || practiceDone) ? view.reveal : null;
   const mine = reveal ? (reveal.play?.answers ?? (answers as Outcome[])) : null;
   const result = reveal && mine ? scorePlay(mine, reveal.truth) : null;
-  const share = view && result ? shareText(view, result.correct, reveal!.geckoScore, `${location.origin}${view.isToday ? "" : `/?day=${view.day}`}`) : "";
+  const share = view && result ? shareText(view, result.correct, reveal!.geckoScore, `${location.origin}${view.isToday ? "" : `/?day=${view.day}`}`, view.isToday ? view.streak?.current ?? 0 : 0) : "";
+  const streak = view?.isToday ? view.streak : null;
 
   const copy = async () => {
     try {
@@ -140,6 +141,9 @@ export default function Game({ day }: { day: string | null }) {
             {reveal.geckoScore == null ? "The Gecko sat this one out." : result.score > reveal.geckoScore ? "You beat the Gecko." : result.score === reveal.geckoScore ? "Dead heat with the Gecko." : "The Gecko wins this one."}
             {view.isToday && <> Next set in {untilNextSet()}.</>}
           </p>
+          {streak && streak.current >= 1 && (
+            <p className="g-streak">🔥 <b>{streak.current}-day streak</b>{streak.best > streak.current ? <span className="muted"> · best {streak.best}</span> : null}</p>
+          )}
           <pre className="g-share">{share}</pre>
           <button className="btn primary" onClick={copy}>{copied ? "Copied" : "Share result"}</button>
         </section>
@@ -165,6 +169,7 @@ export default function Game({ day }: { day: string | null }) {
           <button className="btn primary" disabled={busy || answers.some(a => !a)} onClick={lockIn}>
             {busy ? "Locking in…" : answers.some(a => !a) ? `Call all ${view.tokens.length} to lock in (${answers.filter(Boolean).length}/${view.tokens.length})` : "Lock in my calls"}
           </button>
+          {streak && streak.current >= 1 && <p className="g-streak">🔥 You&apos;re on a {streak.current}-day streak. Lock in to make it {streak.current + 1}.</p>}
           {error && <p className="bad">{error}</p>}
           <p className="muted small">{view.isToday ? "One go per day. The Gecko already made its calls from exactly the same data you see." : "Practice round: scored in your browser, not on the leaderboard."}</p>
         </div>

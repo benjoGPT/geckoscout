@@ -44,6 +44,7 @@ export interface GameRound {
   info: TokenInfo | null;
   deep: DeepData | null;
   before: Candle[];                    // up to 24h of closed candles ending at T
+  candleSec?: number;                  // candle length: 900 (15 min), or 3600 when only hourly history was available
   outcome?: RoundOutcome | null;
   usedOn?: string | null;              // the day (YYYY-MM-DD) this round was used in a daily set
 }
@@ -52,14 +53,14 @@ export const roundId = (mint: string, at: string) => `${mint}:${at}`;
 
 const pct = (a: number, b: number) => (b > 0 && Number.isFinite(a) ? (a / b - 1) * 100 : null);
 
-/** Candles that had fully CLOSED by `tSec`: nothing from after T can slip into the puzzle chart. */
-export function candlesBefore(candles: Candle[], tSec: number, hours = 24): Candle[] {
-  return candles.filter(k => k[0] + CANDLE_SEC <= tSec && k[0] >= tSec - hours * 3600).sort((a, b) => a[0] - b[0]);
+/** Candles that had fully CLOSED by `tSec`: nothing from after T can slip into the puzzle chart. `sec` = candle length. */
+export function candlesBefore(candles: Candle[], tSec: number, hours = 24, sec = CANDLE_SEC): Candle[] {
+  return candles.filter(k => k[0] + sec <= tSec && k[0] >= tSec - hours * 3600).sort((a, b) => a[0] - b[0]);
 }
 /** Candles from the one containing T up to the last one that closed by T+24h. */
-export function candlesAfter(candles: Candle[], tSec: number, hours = RULES.horizonHours): Candle[] {
-  const start = Math.floor(tSec / CANDLE_SEC) * CANDLE_SEC, end = tSec + hours * 3600;
-  return candles.filter(k => k[0] >= start && k[0] + CANDLE_SEC <= end).sort((a, b) => a[0] - b[0]);
+export function candlesAfter(candles: Candle[], tSec: number, hours = RULES.horizonHours, sec = CANDLE_SEC): Candle[] {
+  const start = Math.floor(tSec / sec) * sec, end = tSec + hours * 3600;
+  return candles.filter(k => k[0] >= start && k[0] + sec <= end).sort((a, b) => a[0] - b[0]);
 }
 
 /** Raw CoinGecko OHLCV list -> clean candles (drops malformed rows). */
@@ -263,10 +264,10 @@ export function scorePlay(answers: Outcome[], truth: Outcome[]): { correct: bool
 }
 
 /** Wordle-style share text. Shows right/wrong only, never the answers, so it can't spoil the day. */
-export function shareText(set: Pick<DailySet, "number">, correct: boolean[], geckoScore: number | null, url: string): string {
+export function shareText(set: Pick<DailySet, "number">, correct: boolean[], geckoScore: number | null, url: string, streak = 0): string {
   const score = correct.filter(Boolean).length;
   return [
-    `Rug or Rocket #${set.number} · ${score}/${correct.length}`,
+    `Rug or Rocket #${set.number} · ${score}/${correct.length}${streak >= 2 ? ` · 🔥${streak}` : ""}`,
     correct.map(c => (c ? "🟩" : "🟥")).join(""),
     geckoScore == null ? null : `🦎 Gecko ${geckoScore}/${correct.length}${score > geckoScore ? " · beat the Gecko" : score === geckoScore ? " · tied the Gecko" : ""}`,
     url,
@@ -337,5 +338,50 @@ export function seasonStats(sets: { set: DailySet; truth: Outcome[] }[], plays: 
     gecko: { correct: gC, total: gT },
     humans: { plays: counted.length, correct: counted.reduce((a, p) => a + p.score, 0), total: counted.reduce((a, p) => a + p.correct.length, 0), players: byPlayer.size },
     top: [...byPlayer.values()].sort((a, b) => b.correct - a.correct || a.played - b.played).slice(0, topN).map(({ last, ...x }) => x),
+  };
+}
+
+export interface Streak { current: number; best: number }
+/**
+ * Days-in-a-row streak from the days a player played. The current streak runs up to today, or up to yesterday if
+ * they haven't played today yet (so it doesn't look broken first thing in the morning).
+ */
+export function streakOf(days: string[], today: string): Streak {
+  const set = new Set(days);
+  let best = 0, run = 0, prev: string | null = null;
+  for (const d of [...set].sort()) { run = prev && addDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; }
+  let cur = 0, d = set.has(today) ? today : addDays(today, -1);
+  while (set.has(d)) { cur++; d = addDays(d, -1); }
+  return { current: cur, best };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Health: what the agent has frozen and judged, for /api/game/status and threshold tuning. Counts only.
+
+export interface RoundRow { outcome: string | null; usedOn: string | null; snapshotAt: string; returnPct: number | null }
+export interface RoundSummary {
+  frozen: number; waiting: number; lastSnapshotAt: string | null;
+  judged: Record<"rug" | "rocket" | "chop" | "void", number>;
+  playable: Record<Outcome, number>;
+  returns: { n: number; p10: number | null; p25: number | null; p50: number | null; p75: number | null; p90: number | null; atLeastPlus30: number; atMostMinus30: number };
+  frozenLast24h: number;
+}
+const quantile = (xs: number[], q: number) => (xs.length ? xs[Math.min(xs.length - 1, Math.floor(q * xs.length))] : null);
+export function summarizeRounds(rows: RoundRow[], now = new Date()): RoundSummary {
+  const judged = { rug: 0, rocket: 0, chop: 0, void: 0 }, playable = { rug: 0, rocket: 0, chop: 0 };
+  for (const r of rows) {
+    if (r.outcome && r.outcome in judged) judged[r.outcome as keyof typeof judged]++;
+    if (r.outcome && r.outcome !== "void" && !r.usedOn && r.outcome in playable) playable[r.outcome as Outcome]++;
+  }
+  const rets = rows.map(r => r.returnPct).filter((x): x is number => typeof x === "number" && Number.isFinite(x)).sort((a, b) => a - b);
+  const r0 = (x: number | null) => (x == null ? null : Math.round(x));
+  const since = now.getTime() - 864e5;
+  return {
+    frozen: rows.length, waiting: rows.filter(r => !r.outcome).length,
+    lastSnapshotAt: rows.reduce<string | null>((a, r) => (!a || r.snapshotAt > a ? r.snapshotAt : a), null),
+    judged, playable,
+    returns: { n: rets.length, p10: r0(quantile(rets, 0.1)), p25: r0(quantile(rets, 0.25)), p50: r0(quantile(rets, 0.5)), p75: r0(quantile(rets, 0.75)), p90: r0(quantile(rets, 0.9)),
+      atLeastPlus30: rets.filter(x => x >= 30).length, atMostMinus30: rets.filter(x => x <= -30).length },
+    frozenLast24h: rows.filter(r => Date.parse(r.snapshotAt) >= since).length,
   };
 }

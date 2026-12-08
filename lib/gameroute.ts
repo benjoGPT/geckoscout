@@ -19,3 +19,16 @@ export async function handle(f: () => Promise<Response>): Promise<Response> {
 /** Web player id from a query/body value: "web:<id>", or null when missing or malformed. */
 export const webPlayer = (raw: unknown) => (validWebId(raw) ? `web:${raw}` : null);
 export const validDay = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
+
+// Per-IP limit on submitting plays. In-memory, so per serverless instance: it stops a script flooding the
+// leaderboard with made-up players, not a determined attacker. Telegram players are verified separately.
+const PLAY_WINDOW_MS = 10 * 60_000, PLAYS_PER_WINDOW = 10;
+const playHits = new Map<string, number[]>();
+export function playLimited(req: Request, now = Date.now()): boolean {
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "unknown";
+  const recent = (playHits.get(ip) ?? []).filter(t => now - t < PLAY_WINDOW_MS);
+  if (recent.length >= PLAYS_PER_WINDOW) { playHits.set(ip, recent); return true; }
+  recent.push(now); playHits.set(ip, recent);
+  if (playHits.size > 10_000) playHits.clear();
+  return false;
+}
