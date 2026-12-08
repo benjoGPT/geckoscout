@@ -51,6 +51,7 @@ export function SiteHeader() {
         <nav className="nav" aria-label="Main">
           <a href="/" aria-current={cur("/")}>Play</a>
           <a href="/#board">Leaderboard</a>
+          <a href="/#season">Season</a>
           <a href="/scouts" aria-current={cur("/scouts")}>Scouts</a>
         </nav>
         <ThemeToggle />

@@ -70,12 +70,14 @@ export function formatDeadAlert(p: Pick): string {
 
 /** Send via Bot API. With no credentials configured, prints to console (dry run) so everything works offline. */
 /** `silent` delivers without a notification sound (used for routine run summaries). */
-export async function send(html: string, chatId = CHAT_ID(), opts: { silent?: boolean } = {}): Promise<boolean> {
+/** `markup` is an inline keyboard (buttons under the message). */
+export async function send(html: string, chatId = CHAT_ID(), opts: { silent?: boolean; markup?: object } = {}): Promise<boolean> {
   if (!TOKEN() || !chatId) { console.log("[telegram dry-run]\n" + html.replace(/<[^>]+>/g, "") + "\n"); return false; }
   for (let attempt = 0; attempt < 3; attempt++) {
     const res = await fetch(API("sendMessage"), {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text: html, parse_mode: "HTML", link_preview_options: { is_disabled: true }, disable_notification: !!opts.silent }),
+      body: JSON.stringify({ chat_id: chatId, text: html, parse_mode: "HTML", link_preview_options: { is_disabled: true }, disable_notification: !!opts.silent,
+        ...(opts.markup ? { reply_markup: opts.markup } : {}) }),
     });
     if (res.ok) return true;
     if (res.status === 429) {                       // respect Telegram's retry_after
@@ -133,4 +135,15 @@ export async function syncCommands(commands: { command: string; description: str
   if (JSON.stringify(have?.result ?? null) === JSON.stringify(want)) return;
   const res = await fetch(API("setMyCommands"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ commands: want }) });
   console.log(res.ok ? "Telegram command menu updated." : `setMyCommands failed ${res.status}`);
+}
+
+/** Raw Bot API call (editMessageText, answerCallbackQuery, getMe...). Returns the parsed reply, or null on failure. */
+export async function tgApi(method: string, body: object = {}): Promise<any> {
+  if (!TOKEN()) { console.log(`[telegram dry-run] ${method}`, JSON.stringify(body).slice(0, 300)); return null; }
+  try {
+    const res = await fetch(API(method), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const j: any = await res.json().catch(() => null);
+    if (!res.ok || !j?.ok) { console.error(`telegram ${method} failed ${res.status}:`, String(j?.description ?? "").slice(0, 200)); return null; }
+    return j.result;
+  } catch (e) { console.error(`telegram ${method} error:`, (e as Error).message); return null; }
 }

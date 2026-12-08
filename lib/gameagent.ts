@@ -9,7 +9,7 @@ import { supabase } from "./store";
 import { gameStore } from "./gamestore";
 import {
   addDays, candlesAfter, candlesBefore, dayKey, parseCandles, pickDailySet, puzzleView, resolveOutcome, roundId,
-  setNumber, RULES, SET_SIZE, type DailySet, type GameRound,
+  setNumber, RULES, SET_SIZE, type DailySet, type GameRound, type Outcome,
 } from "./game";
 import { breakdown, geckoCall } from "./gecko";
 import type { DeepData, PoolSnapshot, Scout, TokenInfo } from "./types";
@@ -142,7 +142,7 @@ export async function ensureDailySets(now = new Date()): Promise<string[]> {
       if (picked.length < SET_SIZE) { log.push(`${day}: only ${picked.length} playable rounds, waiting for more`); continue; }
       picked.forEach(r => { r.usedOn = day; });
       await db.upsertRounds(picked);                      // claim the rounds first, so a crash can't reuse them
-      set = { day, number: setNumber(day), roundIds: picked.map(r => r.id), gecko: {}, breakdowns: {}, createdAt: now.toISOString() } as DailySet;
+      set = <DailySet>{ day, number: setNumber(day), roundIds: picked.map(r => r.id), gecko: {}, breakdowns: {}, truth: picked.map(r => r.outcome!.result as Outcome), createdAt: now.toISOString() };
       await db.saveDay(set);
       log.push(`${day}: set #${set.number} curated (${picked.map(r => r.outcome!.result).join(", ")})`);
     }

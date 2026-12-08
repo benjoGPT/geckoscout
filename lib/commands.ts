@@ -8,10 +8,15 @@ import { checkThesis } from "./thesis";
 import { liveToken, livePools } from "./live";
 import { WATCH, watchStatus, STATUS_LABEL } from "./watch";
 import { gateReason } from "./gate";
+import { boardText, seasonText } from "./tgame";
+import { GameTablesMissing } from "./gamestore";
 import type { Pick, Scout, Watch } from "./types";
 
 /** Command menu: shown by /help and registered with Telegram (setMyCommands), so the two never drift apart. */
 export const COMMANDS: { command: string; args?: string; description: string; group: string }[] = [
+  { command: "play", description: "Play today's Rug or Rocket: 5 tokens vs the Gecko", group: "Rug or Rocket" },
+  { command: "board", description: "Today's leaderboard (this group's, in a group)", group: "Rug or Rocket" },
+  { command: "season", description: "Season score: humans vs the Gecko", group: "Rug or Rocket" },
   { command: "top", description: "Best tokens from the latest scout run", group: "Scouts" },
   { command: "token", args: "SYMBOL", description: "One token's scout report", group: "Scouts" },
   { command: "check", args: "SYMBOL", description: "Is the call still holding up? Live check", group: "Scouts" },
@@ -51,12 +56,16 @@ export async function handleCommand(text: string, chatId = ""): Promise<string |
     return await run(cmd, text, chatId);
   } catch (e) {
     if (e instanceof WatchesUnavailable) return watchOff;
+    if (e instanceof GameTablesMissing) return "Rug or Rocket is still being set up. Check back soon.";
     throw e;
   }
 }
 
 async function run(cmd: string, text: string, chatId: string): Promise<string | null> {
   const db = store();
+
+  if (cmd === "/board") return boardText(chatId);
+  if (cmd === "/season") return seasonText();
 
   if (cmd === "/top") {
     const run = await db.latestRun();
@@ -254,7 +263,7 @@ async function run(cmd: string, text: string, chatId: string): Promise<string | 
     const groups = [...new Set(COMMANDS.map(c => c.group).filter(Boolean))];
     return lines(
       "🦎 <b>GeckoScout</b>",
-      "An AI agent that scouts long-tail Solana tokens with CoinGecko data and keeps a public track record of every call.",
+      "Rug or Rocket: five real Solana tokens a day, names hidden. Call Rug, Rocket or Chop, then see if you beat the Gecko, an AI agent playing blind on the same CoinGecko data. Send /play.",
       ...groups.flatMap(g => [GAP, `<b>${g}</b>`, ...COMMANDS.filter(c => c.group === g).map(c => `/${c.command}${c.args ? ` ${c.args}` : ""} · ${esc(c.description)}`)]),
       GAP,
       `<a href="${SITE_URL}">Open the app →</a>`,

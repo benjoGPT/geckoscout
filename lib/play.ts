@@ -3,7 +3,7 @@
 // player who has already locked in (or for a day that's over). Before that, only puzzleView() leaves the server.
 import { gameStore } from "./gamestore";
 import {
-  addDays, dayKey, geckoScore, parseAnswers, puzzleView, rankPlays, revealView, scorePlay,
+  addDays, dayKey, geckoScore, seasonStats, GAME_EPOCH, type Season, parseAnswers, puzzleView, rankPlays, revealView, scorePlay,
   type BoardRow, type Breakdown, type DailySet, type GameRound, type GeckoCall, type Outcome, type Play, type PuzzleToken, type RevealToken,
 } from "./game";
 
@@ -102,4 +102,17 @@ export async function board(day: string, playerId: string | null, opts: { chatId
 export async function archive(now = new Date(), days = 30): Promise<{ day: string; number: number }[]> {
   const today = dayKey(now);
   return (await gameStore().days(addDays(today, -days), addDays(today, -1))).reverse().map(d => ({ day: d.day, number: d.number }));
+}
+
+/** Humans vs the Gecko over every finished day (today is left out until it's over). */
+export async function season(now = new Date()): Promise<Season> {
+  const db = gameStore(), yesterday = addDays(dayKey(now), -1);
+  const sets = await db.days(GAME_EPOCH, yesterday);
+  const withTruth = [];
+  for (const set of sets) {
+    let truth = set.truth;
+    if (!truth?.length) truth = (await db.roundsByIds(set.roundIds)).map(r => r.outcome?.result).filter((o): o is Outcome => !!o && o !== "void");
+    if (truth.length === set.roundIds.length) withTruth.push({ set, truth });
+  }
+  return seasonStats(withTruth, await db.playsFrom(GAME_EPOCH));
 }

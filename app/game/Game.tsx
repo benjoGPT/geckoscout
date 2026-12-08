@@ -8,6 +8,7 @@ import {
   type Outcome, type PuzzleToken, type RevealToken, type Breakdown, type GeckoCall,
 } from "@/lib/game";
 import type { Board, SetView } from "@/lib/play";
+import type { Season } from "@/lib/game";
 
 const ORDER: Outcome[] = ["rug", "chop", "rocket"];
 const PLAYER_KEY = "rr-player", NAME_KEY = "rr-name";
@@ -48,6 +49,7 @@ export default function Game({ day }: { day: string | null }) {
   const [board, setBoard] = useState<Board | null>(null);
   const [archive, setArchive] = useState<{ day: string; number: number }[]>([]);
   const [copied, setCopied] = useState(false);
+  const [season, setSeason] = useState<Season | null>(null);
   const pid = useMemo(() => (typeof window === "undefined" ? "" : playerId()), []);
 
   const loadBoard = useCallback((d: string) => {
@@ -69,6 +71,7 @@ export default function Game({ day }: { day: string | null }) {
       if (v.isToday) loadBoard(v.day);
     }).catch(() => { setError("Couldn't reach GeckoScout. Check your connection."); setState("error"); });
     fetch("/api/game/archive").then(r => (r.ok ? r.json() : [])).then(setArchive).catch(() => {});
+    fetch("/api/game/season").then(r => (r.ok ? r.json() : null)).then(setSeason).catch(() => {});
   }, [day, pid, loadBoard]);
 
   const choose = (i: number, o: Outcome) => setAnswers(prev => {
@@ -168,6 +171,8 @@ export default function Game({ day }: { day: string | null }) {
       )}
 
       {view?.isToday && board && <Leaderboard b={board} />}
+
+      {season && season.days.length > 0 && <SeasonView s={season} />}
 
       {archive.length > 0 && (
         <section className="g-archive">
@@ -280,6 +285,41 @@ function Leaderboard({ b }: { b: Board }) {
             )}
           </tbody>
         </table>
+      )}
+    </section>
+  );
+}
+
+function SeasonView({ s }: { s: Season }) {
+  const pctOf = (a: number, b: number) => (b ? Math.round((a / b) * 100) : null);
+  const g = pctOf(s.gecko.correct, s.gecko.total), h = pctOf(s.humans.correct, s.humans.total);
+  return (
+    <section className="g-season" id="season">
+      <div className="section-head">
+        <h2>Season: humans vs the Gecko</h2>
+        <span className="meta">{s.days.length} day{s.days.length === 1 ? "" : "s"} · {s.humans.players} players · finished days only</span>
+      </div>
+      <div className="g-season-main">
+        <div><span className="muted">🦎 Gecko right</span><b className="num">{g == null ? "–" : `${g}%`}</b><span className="muted small">{s.gecko.correct}/{s.gecko.total} calls</span></div>
+        <div><span className="muted">Humans right</span><b className="num">{h == null ? "–" : `${h}%`}</b><span className="muted small">{s.humans.correct}/{s.humans.total} calls</span></div>
+      </div>
+      <table className="data g-table">
+        <thead><tr><th>Set</th><th className="r">Gecko</th><th className="r">Players</th><th className="r">Average</th><th className="r">Beat the Gecko</th><th></th></tr></thead>
+        <tbody>
+          {s.days.map(d => (
+            <tr key={d.day}>
+              <td className="num">#{d.number}</td>
+              <td className="r num">{d.gecko ?? "–"}/5</td>
+              <td className="r num">{d.players}</td>
+              <td className="r num">{d.avg == null ? "–" : d.avg.toFixed(1)}</td>
+              <td className="r num">{d.players ? d.beat : "–"}</td>
+              <td className="r"><a href={`/?day=${d.day}`}>Practice</a></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {s.top.length > 0 && (
+        <p className="small muted">Top players: {s.top.slice(0, 5).map((p, i) => `${i + 1}. ${p.name} (${p.correct} right in ${p.played})`).join(" · ")}</p>
       )}
     </section>
   );

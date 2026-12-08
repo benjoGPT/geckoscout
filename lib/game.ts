@@ -233,6 +233,7 @@ export interface DailySet {
   roundIds: string[];                  // in slot order
   gecko: Record<string, GeckoCall | null>;      // the AI's blind call per round (made from the puzzle view only)
   breakdowns: Record<string, Breakdown | null>; // written with the outcome known; shown only after the reveal
+  truth?: Outcome[];                   // outcomes in slot order (server-side only; used for season stats)
   createdAt: string;
 }
 
@@ -290,3 +291,43 @@ export function cleanName(raw: unknown, fallback: string): string {
 export const validWebId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(id);
 export const parseAnswers = (x: unknown, n: number): Outcome[] | null =>
   Array.isArray(x) && x.length === n && x.every(a => (OUTCOMES as string[]).includes(a)) ? (x as Outcome[]) : null;
+
+// ---------------------------------------------------------------------------------------------------------------
+// The season: humans vs the Gecko, over every finished day.
+
+export interface SeasonDay { day: string; number: number; gecko: number | null; players: number; avg: number | null; beat: number }
+export interface SeasonPlayer { name: string; telegram: boolean; played: number; correct: number }
+export interface Season {
+  days: SeasonDay[];
+  gecko: { correct: number; total: number };
+  humans: { plays: number; correct: number; total: number; players: number };
+  top: SeasonPlayer[];
+}
+
+/** `sets` must be finished days only (today's Gecko score would hint at today's answers). */
+export function seasonStats(sets: { set: DailySet; truth: Outcome[] }[], plays: Play[], topN = 10): Season {
+  const days: SeasonDay[] = [];
+  let gC = 0, gT = 0;
+  for (const { set, truth } of sets) {
+    const g = geckoScore(set.roundIds.map(id => set.gecko[id] ?? null), truth);
+    if (g != null) { gC += g; gT += truth.length; }
+    const ps = plays.filter(p => p.day === set.day);
+    days.push({ day: set.day, number: set.number, gecko: g, players: ps.length,
+      avg: ps.length ? ps.reduce((a, p) => a + p.score, 0) / ps.length : null, beat: g == null ? 0 : ps.filter(p => p.score > g).length });
+  }
+  const done = new Set(sets.map(s => s.set.day));
+  const counted = plays.filter(p => done.has(p.day));
+  const byPlayer = new Map<string, SeasonPlayer & { last: string }>();
+  for (const p of counted) {
+    const x = byPlayer.get(p.playerId) ?? { name: p.name, telegram: p.playerId.startsWith("tg:"), played: 0, correct: 0, last: "" };
+    x.played++; x.correct += p.score;
+    if (p.day >= x.last) { x.last = p.day; x.name = p.name; }
+    byPlayer.set(p.playerId, x);
+  }
+  return {
+    days: days.reverse(),
+    gecko: { correct: gC, total: gT },
+    humans: { plays: counted.length, correct: counted.reduce((a, p) => a + p.score, 0), total: counted.reduce((a, p) => a + p.correct.length, 0), players: byPlayer.size },
+    top: [...byPlayer.values()].sort((a, b) => b.correct - a.correct || a.played - b.played).slice(0, topN).map(({ last, ...x }) => x),
+  };
+}

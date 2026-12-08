@@ -779,3 +779,6 @@ th .th-sort i { font-style: normal; font-size: 10px; opacity: .8; }
   .g-chart { height: 170px; }
   .g-stats { grid-template-columns: 1fr 1fr; }
 }
+.g-season-main { display: flex; gap: 40px; margin: 6px 0 16px; }
+.g-season-main > div { display: flex; flex-direction: column; font-size: 13px; }
+.g-season-main b { font-size: 34px; letter-spacing: -0.04em; line-height: 1.15; }

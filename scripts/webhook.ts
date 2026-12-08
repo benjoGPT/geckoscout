@@ -14,7 +14,7 @@ async function main() {
   if (!arg?.startsWith("https://")) throw new Error("Usage: npm run webhook -- https://geckoscout.xyz");
   if (!SECRET || !/^[A-Za-z0-9_-]{16,256}$/.test(SECRET)) throw new Error("Set TELEGRAM_WEBHOOK_SECRET (16+ chars of A-Z a-z 0-9 _ -)");
   const url = arg.replace(/\/$/, "") + "/api/telegram";
-  console.log(await api("setWebhook", { url, secret_token: SECRET, allowed_updates: ["message"], drop_pending_updates: true }));
+  console.log(await api("setWebhook", { url, secret_token: SECRET, allowed_updates: ["message", "callback_query"], drop_pending_updates: true }));
   console.log(await api("setMyCommands", { commands: COMMANDS.map(c => ({ command: c.command, description: c.description })) }));
 }
 main().catch(e => { console.error(e.message); process.exit(1); });
