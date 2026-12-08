@@ -7,6 +7,8 @@ import type { TokenLinks } from "@/lib/discovery";
 import type { ThesisCheck } from "@/lib/thesis";
 import { rankScore, scoreBand, SCORE_NAME, RANK_EXPLAINER } from "@/lib/scoring";
 import SwapPanel from "../../SwapPanel";
+// Money stays out of the game: the swap only shows when NEXT_PUBLIC_SWAP=on.
+const SWAP_ON = process.env.NEXT_PUBLIC_SWAP === "on";
 import { Meter, TokenIcon, VerdictBadge, useTokenIcons, usd, pct, tone, VERDICT } from "../../ui";
 import { tradeCapUsd } from "@/lib/limits";
 import { DeepChecks, FlowSummary, GateList, ImpactTable, TradeFeed, useTrades } from "./parts";
@@ -112,7 +114,7 @@ export default function TokenPage() {
   }, [sheet]);
   const chartPicks = useMemo(() => (d?.picks ?? []).map(p => ({ at: p.pickedAt, price: p.entryPriceUsd })), [d]);
 
-  if (err) return <main className="wrap"><div className="page-head"><a className="back" href="/">← All scouts</a><p>{err}.</p></div></main>;
+  if (err) return <main className="wrap"><div className="page-head"><a className="back" href="/scouts">← All scouts</a><p>{err}.</p></div></main>;
   if (!d) return <main className="wrap"><div className="page-head"><p className="muted">Loading…</p></div></main>;
 
   const s = d.scout, r = s?.report, snap = s?.pool;
@@ -138,7 +140,7 @@ export default function TokenPage() {
   const score = s ? rankScore(s) : null, band = score != null ? scoreBand(score) : null;
   const tradeBody = (
     <>
-      <SwapPanel mint={mint} symbol={symbol} pool={M?.poolAddress} liquidityUsd={M?.liquidityUsd} />
+      {SWAP_ON && <SwapPanel mint={mint} symbol={symbol} pool={M?.poolAddress} liquidityUsd={M?.liquidityUsd} />}
       <p className="fine">Live Jupiter quote. Size is capped at 0.25% of pool liquidity (${tradeCapUsd(M?.liquidityUsd)} here, $250 at most) and 3% price impact. Your wallet signs; GeckoScout never holds funds.</p>
       <ImpactTable mint={mint} />
     </>
@@ -158,7 +160,7 @@ export default function TokenPage() {
 
   return (
     <main className="wrap tk">
-      <a className="back" href="/">← All scouts</a>
+      <a className="back" href="/scouts">← All scouts</a>
 
       {/* Identity */}
       <header className="tk-head">

@@ -118,3 +118,32 @@ test("set numbers count from launch day", () => {
   assert.equal(setNumber("2026-12-08"), 1);
   assert.equal(setNumber("2026-12-15"), 8);
 });
+
+import { cleanName, geckoScore, parseAnswers, rankPlays, validWebId, type Play } from "../lib/game";
+
+const play = (id: string, score: number, at: string): Play =>
+  ({ day: "2026-12-09", playerId: id, name: id, answers: [], correct: [], score, geckoScore: null, at });
+
+test("leaderboard: most correct first, earlier lock-in wins ties", () => {
+  const rows = rankPlays([play("web:a", 3, "2026-12-09T10:00:00Z"), play("tg:1", 4, "2026-12-09T12:00:00Z"), play("web:b", 3, "2026-12-09T09:00:00Z")], "web:a");
+  assert.deepEqual(rows.map(r => [r.name, r.rank]), [["tg:1", 1], ["web:b", 2], ["web:a", 3]]);
+  assert.equal(rows[0].telegram, true);
+  assert.equal(rows[2].you, true);
+});
+
+test("the Gecko's score counts only the calls it made", () => {
+  const c = (call: Outcome) => ({ call, confidence: "low" as const, reason: "", model: "", at: "" });
+  assert.equal(geckoScore([c("rug"), null, c("chop")], ["rug", "rocket", "rocket"]), 1);
+  assert.equal(geckoScore([null, null], ["rug", "chop"]), null);
+});
+
+test("input checks: names, player ids and answers", () => {
+  assert.equal(cleanName("  <b>Ben</b>  ", "x"), "bBenb");
+  assert.equal(cleanName("", "Gecko fan"), "Gecko fan");
+  assert.equal(cleanName("a".repeat(40), "x").length, 20);
+  assert.ok(validWebId("3f2b9c1e-1111-4abc-9def-123456789abc"));
+  assert.ok(!validWebId("short") && !validWebId("tg:123456789") && !validWebId(42));
+  assert.deepEqual(parseAnswers(["rug", "chop"], 2), ["rug", "chop"]);
+  assert.equal(parseAnswers(["rug", "moon"], 2), null);
+  assert.equal(parseAnswers(["rug"], 2), null);
+});

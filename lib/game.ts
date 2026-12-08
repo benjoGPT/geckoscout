@@ -263,3 +263,30 @@ export function shareText(set: Pick<DailySet, "number">, correct: boolean[], gec
     url,
   ].filter(Boolean).join("\n");
 }
+
+/** The Gecko's score on a set: how many of its blind calls matched. Null when it made no calls. */
+export function geckoScore(calls: (GeckoCall | null | undefined)[], truth: Outcome[]): number | null {
+  if (!calls.some(Boolean)) return null;
+  return truth.filter((t, i) => calls[i]?.call === t).length;
+}
+
+export interface BoardRow { rank: number; name: string; score: number; at: string; telegram: boolean; you?: boolean }
+/** Daily leaderboard: most correct first, earliest lock-in breaks ties. Equal score and time share a rank. */
+export function rankPlays(plays: Play[], you?: string): BoardRow[] {
+  const sorted = [...plays].sort((a, b) => b.score - a.score || a.at.localeCompare(b.at));
+  let rank = 0;
+  return sorted.map((p, i) => {
+    if (i === 0 || p.score !== sorted[i - 1].score || p.at !== sorted[i - 1].at) rank = i + 1;
+    return { rank, name: p.name, score: p.score, at: p.at, telegram: p.playerId.startsWith("tg:"), ...(you && p.playerId === you ? { you: true } : {}) };
+  });
+}
+
+/** Player-chosen display names: letters, numbers, spaces and _ . - only, 1-20 characters. */
+export function cleanName(raw: unknown, fallback: string): string {
+  const s = typeof raw === "string" ? raw.normalize("NFKC").replace(/[^\p{L}\p{N} _.-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 20) : "";
+  return s || fallback;
+}
+/** Web player ids are random strings the browser makes up; anything else is refused. */
+export const validWebId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9-]{8,64}$/.test(id);
+export const parseAnswers = (x: unknown, n: number): Outcome[] | null =>
+  Array.isArray(x) && x.length === n && x.every(a => (OUTCOMES as string[]).includes(a)) ? (x as Outcome[]) : null;

@@ -696,7 +696,7 @@ table.data a:hover { text-decoration: underline; text-underline-offset: 3px; }
   .steps .n { display: inline; padding: 0; margin-right: 6px; }
   .steps b { display: inline; }
   .steps p { margin-top: 4px; }
-  #scouts.section-head { margin-top: 28px; }
+  #scouts-list.section-head { margin-top: 28px; }
   /* Filter chips scroll sideways: fade the right edge so it's clear there's more. */
   .toolbar .chips { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 24px; }
   .wallet-adapter-button.wallet-adapter-button-trigger { height: 34px; padding: 0 12px; font-size: 13px; }
@@ -708,3 +708,74 @@ th .th-sort:hover { color: var(--text); }
 th .th-sort:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
 th[aria-sort] .th-sort { color: var(--text); }
 th .th-sort i { font-style: normal; font-size: 10px; opacity: .8; }
+
+/* ---------- Rug or Rocket ---------- */
+.small { font-size: 13px; }
+.game { padding-bottom: 24px; }
+.g-hero { padding: 40px 0 8px; max-width: 720px; }
+.g-kicker { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+.g-kicker::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: var(--brand); }
+.g-hero h1 { font-size: clamp(36px, 6vw, 56px); letter-spacing: -0.035em; line-height: 1.04; }
+.g-hero h1 em {
+  font-style: normal; color: var(--grad-a);
+  background: linear-gradient(90deg, var(--grad-a), var(--grad-b), var(--grad-c), var(--grad-b), var(--grad-a));
+  background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: flow 9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .g-hero h1 em { animation: none; } }
+.g-hero .sub { color: var(--text-2); font-size: 17px; margin-top: 14px; line-height: 1.5; }
+.g-rules { list-style: none; padding: 0; margin: 18px 0 0; display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; color: var(--text-2); }
+.g-rules li { display: inline-flex; gap: 6px; align-items: baseline; }
+.g-rules b { color: var(--text); font-weight: 600; }
+
+.g-list { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 16px; }
+@media (min-width: 980px) { .g-list { grid-template-columns: 1fr 1fr; } }
+.g-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.g-card.revealed.rug { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.g-card.revealed.rocket { border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+.g-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.g-card-head h3 { font-size: 16px; letter-spacing: -0.01em; }
+.g-sym { color: var(--text-2); font-weight: 500; }
+.g-outcome { font-size: 14px; font-weight: 600; }
+.g-outcome.rug { color: var(--bad); } .g-outcome.rocket { color: var(--good); } .g-outcome.chop { color: var(--warn); }
+.g-outcome .num { font-weight: 500; margin-left: 4px; }
+.g-chart { height: 190px; width: 100%; }
+.g-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 16px; margin: 0; }
+.g-stat dt { font-size: 11px; color: var(--muted); }
+.g-stat dd { margin: 1px 0 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.g-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.g-choice { height: 44px; border-radius: 8px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; transition: background .12s, border-color .12s; }
+.g-choice:hover { background: var(--hover); }
+.g-choice:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.g-choice.on.rug { background: var(--bad-soft); border-color: var(--bad); }
+.g-choice.on.chop { background: var(--warn-soft); border-color: var(--warn); }
+.g-choice.on.rocket { background: var(--good-soft); border-color: var(--good); }
+.g-reveal { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 10px; font-size: 14px; }
+.g-calls p { margin: 0 0 4px; }
+.g-quote { color: var(--text-2); font-style: italic; }
+.g-bd ul { margin: 6px 0; padding-left: 18px; color: var(--text-2); }
+.g-bd li { margin: 3px 0; }
+
+.g-lock { margin: 24px 0 0; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.g-lock .btn.primary { height: 48px; padding: 0 22px; font-size: 15px; }
+.g-name { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.g-name input { height: 38px; width: 240px; max-width: 100%; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel); color: var(--text); font: inherit; font-size: 14px; }
+
+.g-score { margin: 24px 0 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); display: grid; gap: 12px; justify-items: start; }
+.g-score-main { display: flex; align-items: center; gap: 22px; }
+.g-score-main > div { display: flex; flex-direction: column; font-size: 13px; }
+.g-score-main b { font-size: 40px; letter-spacing: -0.04em; line-height: 1.1; }
+.g-score-main .vs { color: var(--muted); font-size: 14px; }
+.g-verdict { font-size: 15px; color: var(--text-2); }
+.g-share { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--hover); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; }
+.g-board .you td { background: var(--hover); }
+.g-archive .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.g-archive a.chip { display: inline-flex; align-items: center; border-color: var(--line); text-decoration: none; }
+.g-how p { color: var(--text-2); max-width: 720px; line-height: 1.6; }
+@media (max-width: 600px) {
+  .g-hero { padding-top: 22px; }
+  .g-hero .sub { font-size: 15px; }
+  .g-card { padding: 14px 12px; }
+  .g-chart { height: 170px; }
+  .g-stats { grid-template-columns: 1fr 1fr; }
+}

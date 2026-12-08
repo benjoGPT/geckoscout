@@ -1,14 +1,11 @@
 "use client";
 // Shared UI pieces: logo, header, verdict badge, score bars, number formatting.
-import dynamic from "next/dynamic";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import logo from "./logo.png";
 import wordmark from "./wordmark.png";
 
-// Wallet button touches window; load client-only to avoid hydration mismatch.
-const WalletMultiButton = dynamic(() => import("@solana/wallet-adapter-react-ui").then(m => m.WalletMultiButton), { ssr: false });
 
 /** One original gecko mark for both themes; preserve the source pixels. */
 export function Logo({ size = 32, priority = false }: { size?: number; priority?: boolean }) {
@@ -52,11 +49,11 @@ export function SiteHeader() {
           <span className="credit">Built by <a href="https://benjobuilds.com" target="_blank" rel="noopener">@benjobuilds</a></span>
         </div>
         <nav className="nav" aria-label="Main">
-          <a href="/" aria-current={cur("/")}>Scouts</a>
-          <a href="/performance" aria-current={cur("/performance")}><span className="long">Track record</span><span className="short">Record</span></a>
+          <a href="/" aria-current={cur("/")}>Play</a>
+          <a href="/#board">Leaderboard</a>
+          <a href="/scouts" aria-current={cur("/scouts")}>Scouts</a>
         </nav>
         <ThemeToggle />
-        <WalletMultiButton />
       </div>
     </header>
   );
@@ -74,12 +71,13 @@ export function SiteFooter() {
         <div className="foot-grid">
           <div className="foot-about">
             <b>GeckoScout</b>
-            <p>An autonomous AI agent that scouts long-tail Solana tokens with CoinGecko data and keeps a public record of every call. Built by <a href="https://benjobuilds.com" {...ext}>@benjobuilds</a> for the Long Tail Solana hackathon.</p>
+            <p>Rug or Rocket: a daily game on real long-tail Solana tokens, against an AI agent that freezes, judges and calls them on its own with CoinGecko data. Built by <a href="https://benjobuilds.com" {...ext}>@benjobuilds</a> for the Long Tail Solana hackathon.</p>
           </div>
           <nav className="foot-col" aria-label="App">
             <span>App</span>
-            <a href="/">Latest scouts</a>
-            <a href="/performance">Track record</a>
+            <a href="/">Today&apos;s game</a>
+            <a href="/scouts">Latest scouts</a>
+            <a href="/performance">Scout track record</a>
             {BOT && <a href={`https://t.me/${BOT}`} {...ext}>Telegram bot</a>}
           </nav>
           <nav className="foot-col" aria-label="Project">
@@ -89,7 +87,7 @@ export function SiteFooter() {
             <a href="https://www.coingecko.com/en/api" {...ext}>Data: CoinGecko API</a>
           </nav>
         </div>
-        <p className="foot-legal">Automated analysis, not financial advice. Micro-cap tokens are extremely risky and most go to zero. Never trade more than you can afford to lose. Returns shown are paper returns at the CoinGecko pool price.</p>
+        <p className="foot-legal">A game, not financial advice: no money is involved. Micro-cap tokens are extremely risky and most go to zero. Returns shown are paper returns at the CoinGecko pool price.</p>
       </div>
     </footer>
   );

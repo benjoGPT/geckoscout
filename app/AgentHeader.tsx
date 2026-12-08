@@ -34,7 +34,7 @@ export default function AgentHeader() {
           <h1>Long-tail Solana tokens, <em>scouted and scored</em> by AI.</h1>
           <p className="sub">GeckoScout finds small Solana tokens on CoinGecko, has Claude explain the risks in plain English, and keeps an honest public record of how every pick performs.</p>
           <div className="hero-actions">
-            <a className="btn primary" href="#scouts" style={{ height: 44, padding: "0 20px" }}>View today&apos;s scouts <span className="arrow" aria-hidden="true">→</span></a>
+            <a className="btn primary" href="#scouts-list" style={{ height: 44, padding: "0 20px" }}>View today&apos;s scouts <span className="arrow" aria-hidden="true">→</span></a>
             <a className="text-link" href="/performance">Track record <span className="arrow" aria-hidden="true">→</span></a>
             {BOT && (
               <a className="text-link" href={`https://t.me/${BOT}`} target="_blank" rel="noopener noreferrer">
